@@ -26,6 +26,7 @@ export interface Transaction {
   disbursementDays?: number; // Días de desembolso
   estimatedDisbursementDate?: Date; // Fecha estimada de desembolso
   disbursementStatus?: 'desembolsado' | 'pendiente';
+  status?: 'liquidado' | 'pendiente'; // Estado del pago / liquidez real en balance
   separadoId?: string;
 }
 
@@ -57,6 +58,7 @@ export const createTransaction = async (
   const payload: any = {
     ...transactionData,
     date: Timestamp.fromDate(transactionData.date),
+    status: transactionData.status || (transactionData.disbursementStatus === 'pendiente' ? 'pendiente' : 'liquidado'),
   };
   if (transactionData.estimatedDisbursementDate) {
     payload.estimatedDisbursementDate = Timestamp.fromDate(new Date(transactionData.estimatedDisbursementDate));
@@ -302,6 +304,19 @@ export const deleteSeparado = async (userId: string, profileId: string, separado
   await deleteDoc(ref);
 };
 
+export const toggleTransactionStatus = async (
+  userId: string,
+  profileId: string,
+  txId: string,
+  newStatus: 'liquidado' | 'pendiente'
+) => {
+  const txRef = doc(db, `users/${userId}/profiles/${profileId}/transactions/${txId}`);
+  await updateDoc(txRef, {
+    status: newStatus,
+    disbursementStatus: newStatus === 'liquidado' ? 'desembolsado' : 'pendiente'
+  });
+};
+
 export const toggleTransactionDisbursement = async (
   userId: string,
   profileId: string,
@@ -310,7 +325,8 @@ export const toggleTransactionDisbursement = async (
 ) => {
   const txRef = doc(db, `users/${userId}/profiles/${profileId}/transactions/${txId}`);
   await updateDoc(txRef, {
-    disbursementStatus: newStatus
+    disbursementStatus: newStatus,
+    status: newStatus === 'desembolsado' ? 'liquidado' : 'pendiente'
   });
 };
 
@@ -340,6 +356,8 @@ export const addAbonoToSeparado = async (
     description: `Abono apartado: ${separado.cliente}${abonoData.note ? ` - ${abonoData.note}` : ''}`,
     paymentMethod: abonoData.paymentMethod || 'contado',
     separadoId,
+    status: 'liquidado',
+    disbursementStatus: 'desembolsado',
     createdAt: Timestamp.fromDate(now)
   });
 
@@ -415,7 +433,13 @@ export const liquidateSeparado = async (
     if (liquidacionData.estimatedDisbursementDate) {
       txPayload.estimatedDisbursementDate = Timestamp.fromDate(new Date(liquidacionData.estimatedDisbursementDate));
     }
-    if (liquidacionData.disbursementStatus) txPayload.disbursementStatus = liquidacionData.disbursementStatus;
+    if (liquidacionData.disbursementStatus) {
+      txPayload.disbursementStatus = liquidacionData.disbursementStatus;
+      txPayload.status = liquidacionData.disbursementStatus === 'desembolsado' ? 'liquidado' : 'pendiente';
+    } else {
+      txPayload.disbursementStatus = 'desembolsado';
+      txPayload.status = 'liquidado';
+    }
 
     batch.set(txRef, txPayload);
 

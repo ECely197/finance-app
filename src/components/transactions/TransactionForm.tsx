@@ -265,7 +265,8 @@ export const TransactionForm = ({ onComplete }: { onComplete?: () => void }) => 
           txPayload.grossAmount = Number(valorTotal);
           txPayload.netAmount = parseFloat(amount);
           txPayload.disbursementStatus = 'desembolsado';
-        } else if (isCreditGateway) {
+          txPayload.status = 'liquidado';
+        } else if (isCreditGateway || ['addi', 'sistecredito', 'tarjeta'].includes(paymentMethod)) {
           txPayload.grossAmount = gatewayBreakdown.grossAmount;
           txPayload.netAmount = gatewayBreakdown.netAmount;
           txPayload.commissionRate = gatewayBreakdown.commissionPercent;
@@ -273,6 +274,7 @@ export const TransactionForm = ({ onComplete }: { onComplete?: () => void }) => 
           txPayload.disbursementDays = gatewayBreakdown.disbursementDays;
           txPayload.estimatedDisbursementDate = gatewayBreakdown.estimatedDisbursementDate;
           txPayload.disbursementStatus = disbursementStatus;
+          txPayload.status = disbursementStatus === 'desembolsado' ? 'liquidado' : 'pendiente';
           // Set amount to the real net cash entering Sofilu's account
           txPayload.amount = gatewayBreakdown.netAmount;
         } else {
@@ -283,7 +285,11 @@ export const TransactionForm = ({ onComplete }: { onComplete?: () => void }) => 
           txPayload.commissionAmount = 0;
           txPayload.disbursementDays = 0;
           txPayload.disbursementStatus = 'desembolsado';
+          txPayload.status = 'liquidado';
         }
+      } else {
+        txPayload.status = 'liquidado';
+        txPayload.disbursementStatus = 'desembolsado';
       }
 
       await createTransaction(user.uid, selectedProfileId, txId, txPayload);

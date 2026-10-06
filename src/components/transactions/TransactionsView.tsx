@@ -20,7 +20,6 @@ import {
   Clock,
   CreditCard,
   Package,
-  Hourglass,
 } from 'lucide-react';
 import { Ripple } from '../ui/Ripple';
 import { MiniCalendar } from '../ui/MiniCalendar';
@@ -107,10 +106,11 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
   const handleToggleDisbursement = async (tx: any, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!user || !currentProfile) return;
-    const newStatus = tx.disbursementStatus === 'desembolsado' ? 'pendiente' : 'desembolsado';
+    const isCurrentlyPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
+    const newStatus = isCurrentlyPending ? 'desembolsado' : 'pendiente';
     try {
       await toggleTransactionDisbursement(user.uid, currentProfile.id, tx.id, newStatus);
-      setToastMsg(`Estado cambiado a: ${newStatus === 'desembolsado' ? 'Desembolsado' : 'Pendiente'}`);
+      setToastMsg(`Estado cambiado a: ${newStatus === 'desembolsado' ? 'Liquidado' : 'Pendiente'}`);
       setTimeout(() => setToastMsg(''), 3000);
     } catch (err) {
       console.error(err);
@@ -219,13 +219,22 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
       return filtered;
   }, [transactions, activeFilter, selectedCategory, timeRange, customStart, customEnd, searchQuery, categories]);
 
-  const { filteredIncome, filteredExpense, filteredBalance, isFiltering } = useMemo(() => {
+  const { filteredIncome, filteredExpense, filteredBalance, filteredPending, isFiltering } = useMemo(() => {
      let inc = 0;
      let exp = 0;
+     let pending = 0;
      
      filteredList.forEach(t => {
-        if (t.type === 'ingreso') inc += t.amount;
-        else exp += t.amount;
+        const isPending = t.status === 'pendiente' || t.disbursementStatus === 'pendiente';
+        if (t.type === 'ingreso') {
+           if (isPending) {
+              pending += (t.netAmount ?? t.amount ?? 0);
+           } else {
+              inc += t.amount;
+           }
+        } else {
+           exp += t.amount;
+        }
      });
 
      const isFil = activeFilter !== 'Todos' || selectedCategory !== 'all' || timeRange !== 'all' || searchQuery.trim() !== '';
@@ -234,6 +243,7 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
         filteredIncome: inc,
         filteredExpense: exp,
         filteredBalance: inc - exp,
+        filteredPending: pending,
         isFiltering: isFil
      };
   }, [filteredList, activeFilter, selectedCategory, timeRange, searchQuery]);
@@ -583,10 +593,20 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                <div className="flex flex-col items-start sm:items-end">
                   <div className="flex items-center gap-1.5 mb-0.5">
                      <ArrowUpRight size={13} className="text-emerald-500" strokeWidth={3}/>
-                     <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Ingresos</span>
+                     <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Ingresos Líquidos</span>
                   </div>
                   <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">+{formatCurrency(filteredIncome)}</span>
                </div>
+
+               {filteredPending > 0 && (
+                  <div className="flex flex-col items-start sm:items-end">
+                     <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        <span className="text-[10px] font-black uppercase text-amber-500 tracking-widest">En Tránsito</span>
+                     </div>
+                     <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">{formatCurrency(filteredPending)}</span>
+                  </div>
+               )}
                
                <div className="flex flex-col items-start sm:items-end">
                   <div className="flex items-center gap-1.5 mb-0.5">
@@ -664,6 +684,8 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                         : [categories[tx.categoryId] || 'General'];
 
                    const isDeleting = deletingId === tx.id;
+                   const isPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
+                   const isCreditGateway = ['addi', 'sistecredito', 'tarjeta'].includes(tx.paymentMethod) || Boolean(tx.disbursementStatus) || Boolean(tx.status);
 
                    return (
                      <motion.div 
@@ -701,19 +723,26 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                                          tx.paymentMethod === 'apartado' ? 'Apartado' : 'Contado'}
                                      </span>
                                   )}
-                                  {tx.disbursementStatus && (
+                                  {isPending && (
                                      <button
                                         type="button"
                                         onClick={(e) => handleToggleDisbursement(tx, e)}
-                                        className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full flex items-center gap-1 transition-all ${
-                                           tx.disbursementStatus === 'desembolsado'
-                                             ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                             : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 hover:bg-emerald-100 hover:text-emerald-800'
-                                        }`}
-                                        title="Clic para cambiar estado de desembolso"
+                                        className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full flex items-center gap-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm active:scale-95"
+                                        title="Dinero en tránsito (Pendiente de desembolso). Clic para liquidar."
                                      >
-                                        <Hourglass size={10} />
-                                        {tx.disbursementStatus === 'desembolsado' ? 'Desembolsado' : 'Pendiente'}
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 ring-2 ring-amber-500/30 animate-pulse" />
+                                        <span>Pendiente</span>
+                                     </button>
+                                  )}
+                                  {!isPending && isCreditGateway && (tx.disbursementStatus === 'desembolsado' || tx.status === 'liquidado') && (
+                                     <button
+                                        type="button"
+                                        onClick={(e) => handleToggleDisbursement(tx, e)}
+                                        className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all cursor-pointer"
+                                        title="Liquidado en Balance Neto. Clic si deseas volver a marcar como pendiente."
+                                     >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                        <span>Liquidado</span>
                                      </button>
                                   )}
                                   {tx.inversionIdRelacionada && (
@@ -741,10 +770,17 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
 
                         <div className="flex items-center justify-between sm:justify-end gap-4 mt-3 sm:mt-0 pl-14 sm:pl-0 w-full sm:w-auto shrink-0">
                            <div className="flex flex-col sm:items-end">
-                              <span className={`text-lg sm:text-xl font-extrabold tracking-tight ${txColor}`}>
+                              <span className={`text-lg sm:text-xl font-extrabold tracking-tight ${isPending ? 'text-amber-600 dark:text-amber-400' : txColor}`}>
                                  {sign}{formatCurrency(tx.amount)}
                               </span>
-                              <span className="text-[9px] font-black uppercase text-slate-400 dark:text-zinc-500 tracking-widest sm:text-right">{tx.type}</span>
+                              {isPending ? (
+                                 <span className="text-[9px] font-black uppercase text-amber-500 dark:text-amber-400 tracking-wider flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                    En tránsito
+                                 </span>
+                              ) : (
+                                 <span className="text-[9px] font-black uppercase text-slate-400 dark:text-zinc-500 tracking-widest sm:text-right">{tx.type}</span>
+                              )}
                            </div>
                            <div className="flex items-center gap-1 shrink-0">
                            {(tx.paymentMethod === 'apartado' || Boolean(tx.separadoId) || tx.categoryId === 'abono-separado') && (

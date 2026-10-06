@@ -7,9 +7,9 @@ import { useObligationsData } from '../../hooks/useObligationsData';
 import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 // import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 import { useSeparadosData } from '../../hooks/useSeparadosData';
-import { createTransaction, updateSeparado, payRecurringExpense } from '../../lib/firestore';
+import { createTransaction, updateSeparado, payRecurringExpense, toggleTransactionStatus } from '../../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDownRight, ArrowUpRight, Filter, Target, Package, Plus, DollarSign, X, Tag, Calendar as CalendarIcon, Clock, ChevronDown, Sunset, ShieldCheck, CheckCircle2, ChevronUp, Edit2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Filter, Target, Package, Plus, DollarSign, X, Tag, Calendar as CalendarIcon, Clock, ChevronDown, Sunset, ShieldCheck, CheckCircle2, ChevronUp, Edit2, Hourglass, Sparkles, Check, CreditCard } from 'lucide-react';
 import { MiniCalendar } from '../ui/MiniCalendar';
 import { EditApartadoModal } from '../transactions/EditApartadoModal';
 import { getTodayColombia, createColombiaDateTime, getColombiaRangeBounds, formatToColombiaDate } from '../../utils/dateUtils';
@@ -36,7 +36,7 @@ export const DashboardView = () => {
   const [selectedDayObj, setSelectedDayObj] = useState<Date | null>(null);
 
   const { startStr, endStr } = useMemo(() => getRangeDates(timeRange, customStart, customEnd), [timeRange, customStart, customEnd]);
-  const { transactions, categories, investments, linkedIncomes, loading } = useDashboardData(startStr, endStr);
+  const { transactions, categories, investments, linkedIncomes, allPendingTransactions = [], loading } = useDashboardData(startStr, endStr);
 
   const navigate = useNavigate();
   const { processedObligations, loading: obsLoading } = useObligationsData();
@@ -56,7 +56,26 @@ export const DashboardView = () => {
 
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
+  const [isTransitAccordionOpen, setIsTransitAccordionOpen] = useState(false);
+  const [liquidatingId, setLiquidatingId] = useState<string | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
+
+  const totalTransitAmount = useMemo(() => {
+    return (allPendingTransactions || []).reduce((sum: number, tx: any) => sum + (tx.netAmount ?? tx.amount ?? 0), 0);
+  }, [allPendingTransactions]);
+
+  const handleMarcarComoRecibido = async (tx: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!user || !currentProfile || liquidatingId) return;
+    setLiquidatingId(tx.id);
+    try {
+      await toggleTransactionStatus(user.uid, currentProfile.id, tx.id, 'liquidado');
+    } catch (err) {
+      console.error('Error al marcar transacción como liquidada:', err);
+    } finally {
+      setLiquidatingId(null);
+    }
+  };
 
   useEffect(() => {
     const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
@@ -91,7 +110,10 @@ export const DashboardView = () => {
     let investmentsTotal = 0;
 
     transactions.forEach(tx => {
-      if (tx.type === 'ingreso') income += tx.amount;
+      const isPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
+      if (tx.type === 'ingreso') {
+        if (!isPending) income += tx.amount;
+      }
       else if (tx.type === 'gasto_fijo') fixedExp += tx.amount;
       else if (tx.type === 'gasto_variable') varExp += tx.amount;
       else if (tx.type === 'gasto_innecesario') unnecExp += tx.amount;
@@ -204,8 +226,11 @@ export const DashboardView = () => {
        if (txDate >= rangeStart && txDate <= rangeEnd) {
           const key = txDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' });
           if (dayMap[key]) {
+             const isPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
              if (tx.type === 'ingreso') {
-                dayMap[key].income += tx.amount;
+                if (!isPending) {
+                   dayMap[key].income += tx.amount;
+                }
              } else if (tx.type === 'gasto_fijo' || tx.type === 'gasto_variable' || tx.type === 'gasto_innecesario') {
                 dayMap[key].expense += tx.amount;
              }
@@ -227,7 +252,8 @@ export const DashboardView = () => {
     const acc = [0,0,0,0,0,0,0]; // Dom is 0
     const dayIdxMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
     transactions.forEach(tx => {
-      if (tx.type === 'ingreso') {
+      const isPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
+      if (tx.type === 'ingreso' && !isPending) {
         const d = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date.seconds * 1000);
         const dayStr = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Bogota' });
         const dayIdx = dayIdxMap[dayStr] ?? d.getDay();
@@ -252,7 +278,8 @@ export const DashboardView = () => {
     const catMap = categories.reduce((map, c) => ({ ...map, [c.id]: c.name }), {} as Record<string, string>);
     
     transactions.forEach(tx => {
-      if (tx.type === 'ingreso') {
+      const isPending = tx.status === 'pendiente' || tx.disbursementStatus === 'pendiente';
+      if (tx.type === 'ingreso' && !isPending) {
         const catName = catMap[tx.categoryId] || 'Otros (General)';
         incomeMap[catName] = (incomeMap[catName] || 0) + tx.amount;
       }
@@ -833,6 +860,187 @@ export const DashboardView = () => {
                         <span className="text-[15px] font-extrabold text-slate-600 dark:text-zinc-400">-{formatCurrency(metrics.fixedExp + metrics.varExp + metrics.unnecExp)}</span>
                      </div>
                   </div>
+               </motion.div>
+
+               {/* NUEVO WIDGET: Dinero en Tránsito / Cuentas por Cobrar (One UI 9.0) */}
+               <motion.div 
+                 variants={itemVariants} 
+                 className="bg-white/70 dark:bg-zinc-900/55 backdrop-blur-2xl rounded-[28px] shadow-[0_8px_32px_rgba(0,0,0,0.15)] border border-white/40 dark:border-white/[0.08] transition-material group overflow-hidden"
+               >
+                  <div 
+                    onClick={() => setIsTransitAccordionOpen(!isTransitAccordionOpen)}
+                    className="p-6 sm:p-8 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                  >
+                     <div className="flex justify-between items-start mb-4">
+                        <div>
+                           <div className="flex items-center gap-2 mb-1">
+                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
+                              <h3 className="text-[11px] font-black text-amber-500 dark:text-amber-400 uppercase tracking-[0.2em]">Por Desembolsar</h3>
+                           </div>
+                           <p className="text-[15px] font-bold text-slate-700 dark:text-zinc-200">Dinero en Tránsito</p>
+                        </div>
+                        <div className="flex gap-2">
+                           <div className="p-3 bg-amber-50 dark:bg-amber-950/40 text-amber-500 rounded-[16px]">
+                              <Hourglass size={20} strokeWidth={2.5}/>
+                           </div>
+                           <div className="p-3 bg-slate-50 dark:bg-zinc-800 text-slate-400 rounded-[16px] transition-transform duration-200">
+                              {isTransitAccordionOpen ? <ChevronUp size={20} strokeWidth={3}/> : <ChevronDown size={20} strokeWidth={3}/>}
+                           </div>
+                        </div>
+                     </div>
+                     
+                     <div className="flex flex-col gap-2">
+                        <span className="text-3xl min-[340px]:text-4xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tighter truncate block">
+                           {formatCurrency(totalTransitAmount)}
+                        </span>
+                        
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                           <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1.5">
+                              <CreditCard size={12} />
+                              {allPendingTransactions.length} pago{allPendingTransactions.length === 1 ? '' : 's'} pendiente{allPendingTransactions.length === 1 ? '' : 's'} por liquidar
+                           </span>
+                           <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500">
+                              (Addi, Sistecrédito, Tarjetas)
+                           </span>
+                        </div>
+                     </div>
+                  </div>
+
+                  {/* Interfaz de Liquidación Rápida (Acordeón One UI 9.0) */}
+                  <AnimatePresence>
+                     {isTransitAccordionOpen && (
+                        <motion.div
+                           initial={{ height: 0, opacity: 0 }}
+                           animate={{ height: 'auto', opacity: 1 }}
+                           exit={{ height: 0, opacity: 0 }}
+                           transition={{ duration: 0.35, ease: [0.2, 0, 0, 1] }}
+                           className="border-t border-black/5 dark:border-white/5 bg-slate-50/50 dark:bg-black/20"
+                        >
+                           {allPendingTransactions.length === 0 ? (
+                              <div className="p-8 text-center flex flex-col items-center gap-2">
+                                 <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-500 flex items-center justify-center">
+                                    <CheckCircle2 size={24} />
+                                 </div>
+                                 <p className="text-sm font-extrabold text-slate-800 dark:text-white">¡Todo al día!</p>
+                                 <p className="text-xs font-semibold text-slate-400 dark:text-zinc-500 max-w-xs">
+                                    No tienes pagos pendientes de liquidación. Todas tus ventas a crédito ya forman parte de tu Balance Neto.
+                                 </p>
+                              </div>
+                           ) : (
+                              <div className="divide-y divide-black/5 dark:divide-white/5">
+                                 <div className="px-6 py-2.5 bg-black/[0.02] dark:bg-white/[0.02] flex items-center justify-between">
+                                    <span className="text-[10px] font-black uppercase text-slate-400 dark:text-zinc-500 tracking-widest">
+                                       Ventas pendientes de desembolso
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500">
+                                       Pulsa para liquidar a caja
+                                    </span>
+                                 </div>
+                                 
+                                 {allPendingTransactions.map((tx: any) => {
+                                    const txDateStr = formatToColombiaDate(tx.date);
+                                    let estDateStr: string | null = null;
+                                    if (tx.estimatedDisbursementDate) {
+                                       const d = tx.estimatedDisbursementDate.toDate 
+                                          ? tx.estimatedDisbursementDate.toDate() 
+                                          : new Date(tx.estimatedDisbursementDate.seconds ? tx.estimatedDisbursementDate.seconds * 1000 : tx.estimatedDisbursementDate);
+                                       if (!isNaN(d.getTime())) {
+                                          estDateStr = d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+                                       }
+                                    }
+
+                                    const method = (tx.paymentMethod || '').toLowerCase();
+                                    const methodBadgeStyle = 
+                                       method === 'addi' ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/50' :
+                                       method === 'sistecredito' ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/50' :
+                                       method === 'tarjeta' ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-900/50' :
+                                       'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/50';
+
+                                    const methodLabel = 
+                                       method === 'addi' ? 'Addi' :
+                                       method === 'sistecredito' ? 'Sistecrédito' :
+                                       method === 'tarjeta' ? 'Tarjeta' : 'Pasarela';
+
+                                    const isLiquidating = liquidatingId === tx.id;
+                                    const netValue = tx.netAmount ?? tx.amount ?? 0;
+
+                                    return (
+                                       <div 
+                                          key={tx.id}
+                                          className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                                       >
+                                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                                             <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
+                                                <CreditCard size={18} />
+                                             </div>
+                                             <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 flex-wrap mb-1">
+                                                   <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${methodBadgeStyle}`}>
+                                                      {methodLabel}
+                                                   </span>
+                                                   <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 flex items-center gap-1">
+                                                      <Clock size={10} />
+                                                      Venta: {txDateStr}
+                                                   </span>
+                                                   {estDateStr && (
+                                                      <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-md">
+                                                         Est: {estDateStr}
+                                                      </span>
+                                                   )}
+                                                </div>
+                                                
+                                                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                                                   {tx.description || `Venta con ${methodLabel}`}
+                                                </h4>
+
+                                                {tx.grossAmount && tx.commissionAmount > 0 ? (
+                                                   <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 mt-0.5">
+                                                      Bruto: {formatCurrency(tx.grossAmount)} • Com: -{formatCurrency(tx.commissionAmount)}
+                                                   </p>
+                                                ) : null}
+                                             </div>
+                                          </div>
+
+                                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/5 dark:border-white/5">
+                                             <div className="flex flex-col sm:items-end">
+                                                <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Neto a Liquidar</span>
+                                                <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
+                                                   +{formatCurrency(netValue)}
+                                                </span>
+                                             </div>
+
+                                             <motion.button
+                                                type="button"
+                                                whileHover={{ scale: 1.03 }}
+                                                whileTap={{ scale: 0.95 }}
+                                                onClick={(e) => handleMarcarComoRecibido(tx, e)}
+                                                disabled={isLiquidating}
+                                                className={`relative overflow-hidden px-3.5 py-2 rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 ${
+                                                   isLiquidating
+                                                      ? 'bg-slate-300 dark:bg-zinc-700 text-slate-500 cursor-not-allowed'
+                                                      : 'bg-gradient-to-r from-[#0381FE] to-[#387AFF] text-white hover:shadow-[0_4px_20px_rgba(3,129,254,0.45)]'
+                                                }`}
+                                                title="Marcar como recibido y pasar al Balance Neto"
+                                             >
+                                                {isLiquidating ? (
+                                                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                ) : (
+                                                   <>
+                                                      <Sparkles size={13} className="text-amber-200" />
+                                                      <Check size={14} strokeWidth={3} />
+                                                      <span>Marcar como Recibido</span>
+                                                   </>
+                                                )}
+                                             </motion.button>
+                                          </div>
+                                       </div>
+                                    );
+                                 })}
+                              </div>
+                           )}
+                        </motion.div>
+                     )}
+                  </AnimatePresence>
                </motion.div>
 
                {/* Gastos Fijos (Recurring) Progress Card - Evolución Acordeón */}
