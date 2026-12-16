@@ -60,14 +60,14 @@ export const ProfileSelector = () => {
         <motion.button 
           whileTap={{ scale: 0.96 }}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2.5 px-3 py-1.5 bg-white/70 dark:bg-zinc-900/55 backdrop-blur-2xl hover:bg-white/90 dark:hover:bg-zinc-900/80 border border-white/40 dark:border-white/[0.08] rounded-2xl transition-all shadow-[0_4px_20px_rgba(0,0,0,0.06)] active:scale-[0.96]"
+          className="flex items-center gap-2.5 px-3 min-h-[48px] bg-white dark:bg-[#161618] hover:bg-slate-50 dark:hover:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.08] rounded-2xl transition-all shadow-sm active:scale-[0.97]"
         >
           <div className="w-8 h-8 rounded-xl bg-[#0381FE]/15 text-[#0381FE] dark:text-[#387AFF] flex items-center justify-center font-bold">
             {currentProfile.type === 'Business' ? <Briefcase size={15} /> : <UserIcon size={15} />}
           </div>
           <div className="text-left hidden sm:block">
-            <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{currentProfile.name}</p>
-            <p className="text-[10px] font-semibold text-slate-400 dark:text-zinc-500 leading-tight">{currentProfile.type}</p>
+            <p className="text-sm font-bold text-[#111827] dark:text-white leading-tight">{currentProfile.name}</p>
+            <p className="text-xs font-semibold text-[#4B5563] dark:text-zinc-400 leading-tight">{currentProfile.type === 'Business' ? 'Negocio' : currentProfile.type === 'Personal' ? 'Personal' : 'Proyecto'}</p>
           </div>
           <ChevronDown size={14} className={`text-slate-400 dark:text-zinc-400 ml-0.5 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
         </motion.button>
@@ -79,7 +79,7 @@ export const ProfileSelector = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="absolute top-full right-0 origin-top-right mt-2 w-64 bg-white/90 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[24px] shadow-[0_16px_40px_rgba(0,0,0,0.25)] border border-white/40 dark:border-white/10 overflow-hidden z-50 p-2"
+              className="absolute top-full right-0 origin-top-right mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#1C1C1E] rounded-[24px] shadow-xl border border-slate-200/70 dark:border-white/10 overflow-hidden z-50 p-2"
             >
               <p className="px-3 py-1.5 text-[10px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest">Tus Espacios</p>
               <div className="space-y-1">
@@ -90,7 +90,7 @@ export const ProfileSelector = () => {
                       setCurrentProfile(profile);
                       setIsOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
+                    className={`w-full min-h-[48px] flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
                       currentProfile.id === profile.id 
                         ? 'bg-[#0381FE]/15 text-[#0381FE] dark:text-[#387AFF] font-bold' 
                         : 'hover:bg-slate-100/70 dark:hover:bg-white/5 text-slate-700 dark:text-zinc-300'
@@ -102,7 +102,7 @@ export const ProfileSelector = () => {
                       }`}>
                         {profile.type === 'Business' ? <Briefcase size={13} /> : <UserIcon size={13} />}
                       </div>
-                      <span className="text-xs font-bold">{profile.name}</span>
+                      <span className="text-base font-bold">{profile.name}</span>
                     </div>
                     {currentProfile.id === profile.id && <Check size={14} className="text-[#0381FE] dark:text-[#387AFF]" />}
                   </button>
@@ -113,12 +113,12 @@ export const ProfileSelector = () => {
               
               <button 
                 onClick={() => setShowModal(true)}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100/70 dark:hover:bg-white/5 text-slate-600 dark:text-zinc-400 transition-colors group"
+                className="w-full min-h-[48px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100/70 dark:hover:bg-white/5 text-slate-600 dark:text-zinc-400 transition-colors group"
               >
                 <div className="w-7 h-7 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 flex items-center justify-center group-hover:border-[#0381FE] group-hover:bg-[#0381FE]/10 transition-colors">
                   <Plus size={14} className="text-slate-400 group-hover:text-[#0381FE]" />
                 </div>
-                <span className="text-xs font-bold">Crear nuevo espacio</span>
+                <span className="text-base font-bold">Crear nuevo espacio</span>
               </button>
             </motion.div>
           )}

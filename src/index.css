@@ -3,26 +3,32 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-samsung-blue: #0381FE;
-  --color-samsung-blue-light: #387AFF;
-  --color-samsung-bg-light: #F2F2F7;
-  --color-samsung-bg-dark: #000000;
+  /* Marca / acciones principales */
+  --color-samsung-blue: #2563EB;
+  --color-samsung-blue-light: #3B82F6;
+  --color-samsung-bg-light: #F6F7F9;
+  --color-samsung-bg-dark: #0B0B0D;
   --color-samsung-card-light: #FFFFFF;
-  --color-samsung-card-dark: #17171A;
+  --color-samsung-card-dark: #161618;
   --color-samsung-dock-dark: #1C1C1E;
 
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
-  --color-primary-500: #0381FE;
-  --color-primary-600: #026cd5;
-  --color-primary-700: #0257ad;
+  --color-primary-500: #2563EB;
+  --color-primary-600: #1D4ED8;
+  --color-primary-700: #1E40AF;
+
+  /* Colores semanticos: siempre los mismos en toda la app */
+  --color-income: #059669;
+  --color-expense: #DC2626;
+  --color-invest: #2563EB;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-heading: 'Poppins', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --shadow-premium: 0 10px 30px -5px rgba(0, 0, 0, 0.05);
-  --shadow-premium-hover: 0 15px 40px -5px rgba(0, 0, 0, 0.08);
-  --shadow-dock: 0 12px 32px -4px rgba(0, 0, 0, 0.12), 0 4px 12px -2px rgba(0, 0, 0, 0.06);
-  --shadow-dock-dark: 0 16px 36px -4px rgba(0, 0, 0, 0.7), 0 4px 14px -2px rgba(0, 0, 0, 0.5);
+  --shadow-premium: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-premium-hover: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-dock: 0 -1px 0 rgba(15, 23, 42, 0.06);
+  --shadow-dock-dark: 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
 :root {
@@ -33,65 +39,109 @@
   --duration-macro: 300ms;
 }
 
+/*
+  Alto contraste en modo claro: los grises secundarios de las pantallas
+  que todavia usan slate-400 / slate-500 se oscurecen para cumplir
+  con texto secundario #4B5563 (nunca grises demasiado claros).
+*/
+html:not(.dark) {
+  --color-slate-400: #6B7280;
+  --color-slate-500: #4B5563;
+  --color-zinc-400: #6B7280;
+  --color-zinc-500: #4B5563;
+}
+
 html {
-  background-color: #F2F2F7;
+  background-color: #F6F7F9;
+  font-size: 16px;
 }
 
 html.dark {
-  background-color: #000000;
+  background-color: #0B0B0D;
   color-scheme: dark;
 }
 
 body {
-  background-color: #F2F2F7;
-  color: #1c1c1e;
+  background-color: #F6F7F9;
+  color: #111827;
   font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
 
 html.dark body {
-  background-color: #000000;
-  color: #f2f2f7;
+  background-color: #0B0B0D;
+  color: #F3F4F6;
 }
 
-/* Utilitarios globales para One UI 9.0 */
-.custom-scrollbar {
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge */
-}
-.custom-scrollbar::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+/* Sin zoom ni saltos al tocar un campo en el celular */
+input, select, textarea {
+  font-size: 16px;
 }
 
-/* Glassmorphism One UI */
-.oneui-glass {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+/* Foco visible para teclado y lectores de pantalla */
+:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.55);
+  outline-offset: 2px;
 }
 
-.dark .oneui-glass {
-  background: rgba(28, 28, 30, 0.85);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+/* Utilitarios globales */
+.custom-scrollbar,
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.custom-scrollbar::-webkit-scrollbar,
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
-/* Squircle block container */
-.oneui-card {
+/*
+  Superficies solidas. Reemplazan al antiguo "glassmorphism":
+  tarjetas blancas, borde muy sutil y sombra suave.
+*/
+.app-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.7);
   border-radius: 28px;
-  background-color: #ffffff;
-  padding: 1.5rem;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
-.dark .oneui-card {
-  background-color: #17171A;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+.dark .app-card {
+  background-color: #161618;
+  border-color: rgba(255, 255, 255, 0.08);
   box-shadow: none;
 }
 
-/* Táctil One UI */
+/* Area tactil minima 52px para dedos y personas mayores */
+.tap-target {
+  min-height: 52px;
+}
+
+/* Compatibilidad con pantallas secundarias que usan estas clases */
+.oneui-glass {
+  background: #FFFFFF;
+}
+.dark .oneui-glass {
+  background: #161618;
+}
+
+.oneui-card {
+  border-radius: 28px;
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.7);
+  padding: 1.5rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.dark .oneui-card {
+  background-color: #161618;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
 .oneui-touch {
   transition-property: transform, opacity, background-color;
   transition-duration: 150ms;
@@ -99,13 +149,34 @@ html.dark body {
 }
 
 .oneui-touch:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
-/* Base Transition Class for Global Material Animation */
 .transition-material {
   transition-timing-function: var(--ease-samsung);
   transition-duration: var(--duration-base);
+}
+
+/*
+  Red de seguridad para pantallas secundarias (Ajustes, Metas, Inversiones...):
+  sin desenfoque de fondo y sin blancos traslucidos.
+*/
+[class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:not(.dark) [class~="bg-white/50"],
+html:not(.dark) [class~="bg-white/55"],
+html:not(.dark) [class~="bg-white/60"],
+html:not(.dark) [class~="bg-white/65"],
+html:not(.dark) [class~="bg-white/70"],
+html:not(.dark) [class~="bg-white/75"],
+html:not(.dark) [class~="bg-white/80"],
+html:not(.dark) [class~="bg-white/85"],
+html:not(.dark) [class~="bg-white/90"],
+html:not(.dark) [class~="bg-white/95"] {
+  background-color: #FFFFFF;
 }
 
 @keyframes soft-pulse-glow {
@@ -140,4 +211,15 @@ html.dark body {
 
 .animate-ripple {
   animation: ripple 600ms var(--ease-samsung) forwards;
+}
+
+/* Respeta a quienes pidieron menos movimiento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

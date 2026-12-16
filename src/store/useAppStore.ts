@@ -28,13 +28,23 @@ interface AppState {
   isDarkMode: boolean;
   setDarkMode: (dark: boolean) => void;
   toggleDarkMode: () => void;
+  isTransactionModalOpen: boolean;
+  transactionPreset: TransactionPreset | null;
+  openTransactionModal: (preset?: TransactionPreset) => void;
+  closeTransactionModal: () => void;
+}
+
+// Permite abrir el asistente de registro con el tipo ya elegido (ej. desde el Inicio)
+export interface TransactionPreset {
+  type: 'ingreso' | 'gasto_fijo' | 'gasto_variable' | 'inversion' | 'apartado';
 }
 
 const getInitialDarkMode = (): boolean => {
   if (typeof window === 'undefined') return false;
   const stored = localStorage.getItem('sofilu_dark_mode');
+  // Modo claro de alto contraste por defecto; solo es oscuro si la persona lo eligio
   if (stored !== null) return stored === 'true';
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return false;
 };
 
 const initialDark = getInitialDarkMode();
@@ -71,6 +81,10 @@ export const useAppStore = create<AppState>((set) => ({
     }
     set({ isDarkMode });
   },
+  isTransactionModalOpen: false,
+  transactionPreset: null,
+  openTransactionModal: (preset) => set({ isTransactionModalOpen: true, transactionPreset: preset ?? null }),
+  closeTransactionModal: () => set({ isTransactionModalOpen: false, transactionPreset: null }),
   toggleDarkMode: () => {
     set((state) => {
       const next = !state.isDarkMode;

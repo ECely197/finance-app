@@ -240,3 +240,41 @@ export const formatColombiaShort = (dateObj: any): string => {
     timeZone: BOGOTA_TIMEZONE,
   });
 };
+
+/**
+ * Fecha y hora en lenguaje humano (hora de Colombia): "Hoy, 2:30 PM", "Ayer, 9:10 AM"
+ * o "Lun, 12 oct, 3:00 PM" para dias anteriores.
+ */
+export const formatHumanDateTime = (dateObj: any): string => {
+  if (!dateObj) return '';
+  const d = dateObj.toDate ? dateObj.toDate() : new Date(dateObj.seconds ? dateObj.seconds * 1000 : dateObj);
+  if (isNaN(d.getTime())) return '';
+
+  const timePart = d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: BOGOTA_TIMEZONE,
+  });
+
+  const dayStr = bogotaDateFormatter.format(d);
+  const todayStr = getTodayColombia();
+  if (dayStr === todayStr) return `Hoy, ${timePart}`;
+
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const yesterday = new Date(ty, tm - 1, td - 1);
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  const yesterdayStr = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
+  if (dayStr === yesterdayStr) return `Ayer, ${timePart}`;
+
+  const datePart = d
+    .toLocaleDateString('es-CO', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: BOGOTA_TIMEZONE,
+    })
+    .replace('.', '');
+  const niceDate = datePart.charAt(0).toUpperCase() + datePart.slice(1);
+  return `${niceDate}, ${timePart}`;
+};
