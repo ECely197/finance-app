@@ -1,0 +1,132 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerUid) {
+      return isSignedIn() && request.auth.uid == ownerUid;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveSellerOf(businessId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().role == 'seller'
+        && userDoc().active == true
+        && (userDoc().businessId == businessId || userDoc().ownerUid == businessId);
+    }
+
+    // ---------------------------------------------------------
+    // 1. Usuarios y Roles (users/{userId})
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId ||
+        resource.data.ownerUid == request.auth.uid ||
+        resource.data.businessId == request.auth.uid
+      );
+
+      allow create, update: if isSignedIn() && (
+        request.auth.uid == userId ||
+        request.resource.data.ownerUid == request.auth.uid ||
+        request.resource.data.businessId == request.auth.uid
+      );
+
+      allow delete: if isOwner(userId);
+
+      // Perfiles y colecciones del negocio del dueño
+      match /profiles/{profileId} {
+        allow read: if isOwner(userId) || isActiveSellerOf(userId);
+        allow write: if isOwner(userId);
+
+        // Categorías y configuración de pasarelas (lectura para vendedor, escritura solo dueño)
+        match /categories/{catId} {
+          allow read: if isOwner(userId) || isActiveSellerOf(userId);
+          allow write: if isOwner(userId);
+        }
+
+        match /settings/{settingId} {
+          allow read: if isOwner(userId) || isActiveSellerOf(userId);
+          allow write: if isOwner(userId);
+        }
+
+        // Apartados (vendedor puede crear y ver; solo dueño edita o borra)
+        match /separados/{sepId} {
+          allow read: if isOwner(userId) || isActiveSellerOf(userId);
+          allow create: if isOwner(userId) || isActiveSellerOf(userId);
+          allow update, delete: if isOwner(userId);
+        }
+
+        // TRANSACCIONES — BLOQUEO ANTI-FRAUDE ESTRICTO
+        // Vendedor: puede crear y leer SOLO sus propios registros de su negocio.
+        // Vendedor: update = false, delete = false. Solo el owner puede editar o borrar.
+        match /transactions/{txId} {
+          allow read: if isOwner(userId) || (
+            isActiveSellerOf(userId) &&
+            resource.data.createdByUid == request.auth.uid
+          );
+
+          allow create: if isOwner(userId) || (
+            isActiveSellerOf(userId) &&
+            request.resource.data.createdByUid == request.auth.uid &&
+            request.resource.data.businessId == userId &&
+            request.resource.data.type in ['ingreso', 'gasto_variable', 'gasto_fijo', 'gasto_innecesario']
+          );
+
+          allow update: if isOwner(userId);
+          allow delete: if isOwner(userId);
+        }
+
+        // Resto de subcolecciones (obligations, recurring_expenses, projects, notes, etc.) -> Solo dueño
+        match /{subcollection}/{docId} {
+          allow read, write: if isOwner(userId);
+        }
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 2. Negocios, Vendedores, Telegram y Turnos (businesses/{businessId})
+    // ---------------------------------------------------------
+    match /businesses/{businessId} {
+      allow read: if isOwner(businessId) || isActiveSellerOf(businessId);
+      allow write: if isOwner(businessId);
+
+      // Equipo de vendedores
+      match /sellers/{sellerUid} {
+        allow read: if isOwner(businessId) || (isSignedIn() && request.auth.uid == sellerUid);
+        allow write: if isOwner(businessId);
+      }
+
+      // Apertura de local / turnos (shifts)
+      match /shifts/{shiftId} {
+        allow read: if isOwner(businessId) || isActiveSellerOf(businessId);
+        allow create: if isOwner(businessId) || (
+          isActiveSellerOf(businessId) &&
+          request.resource.data.sellerUid == request.auth.uid &&
+          request.resource.data.businessId == businessId
+        );
+        allow update, delete: if isOwner(businessId);
+      }
+
+      // Transacciones bajo businesses/{businessId}/transactions (refuerzo anti-fraude)
+      match /transactions/{txId} {
+        allow read: if isOwner(businessId) || (
+          isActiveSellerOf(businessId) &&
+          resource.data.createdByUid == request.auth.uid
+        );
+        allow create: if isOwner(businessId) || (
+          isActiveSellerOf(businessId) &&
+          request.resource.data.createdByUid == request.auth.uid
+        );
+        allow update: if isOwner(businessId);
+        allow delete: if isOwner(businessId);
+      }
+    }
+  }
+}

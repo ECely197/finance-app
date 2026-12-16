@@ -9,7 +9,8 @@ import {
 } from '../types/paymentMethods';
 
 export const usePaymentMethods = () => {
-  const { user, currentProfile } = useAppStore();
+  const { user, currentProfile, ownerUid, userRole } = useAppStore();
+  const effectiveOwnerUid = ownerUid || user?.uid || '';
   const [methods, setMethods] = useState<PaymentMethodConfig[]>(DEFAULT_PAYMENT_METHODS);
   const [loading, setLoading] = useState(true);
 
@@ -39,13 +40,13 @@ export const usePaymentMethods = () => {
 
   // Sync with Firestore
   useEffect(() => {
-    if (!user || !currentProfile) {
+    if (!effectiveOwnerUid || !currentProfile) {
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    const docRef = doc(db, `users/${user.uid}/profiles/${currentProfile.id}/settings/payment_gateways`);
+    const docRef = doc(db, `users/${effectiveOwnerUid}/profiles/${currentProfile.id}/settings/payment_gateways`);
 
     const unsubscribe = onSnapshot(
       docRef,
@@ -68,8 +69,8 @@ export const usePaymentMethods = () => {
               console.error('Error writing to localStorage', err);
             }
           }
-        } else {
-          // Document doesn't exist yet, save defaults to firestore
+        } else if (userRole !== 'seller') {
+          // Document doesn't exist yet, save defaults to firestore (only owner)
           setDoc(docRef, { methods: DEFAULT_PAYMENT_METHODS, updatedAt: new Date() }).catch(console.error);
         }
         setLoading(false);
@@ -81,7 +82,7 @@ export const usePaymentMethods = () => {
     );
 
     return () => unsubscribe();
-  }, [user, currentProfile, storageKey]);
+  }, [effectiveOwnerUid, currentProfile, storageKey, userRole]);
 
   const saveMethods = useCallback(
     async (updatedMethods: PaymentMethodConfig[]) => {

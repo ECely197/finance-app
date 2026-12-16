@@ -55,7 +55,8 @@ const TYPE_FILTERS = [
 ];
 
 export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean }) => {
-  const { user, currentProfile } = useAppStore();
+  const { user, currentProfile, userRole } = useAppStore();
+  const isSeller = userRole === 'seller';
   const [transactions, setTransactions] = useState<any[]>([]);
   const [categories, setCategories] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -250,6 +251,7 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
 
   const handleOpenEdit = (tx: any, evt: React.MouseEvent) => {
     evt.stopPropagation();
+    if (isSeller) return;
     setEditingTx(tx);
     setEditMonto(tx.amount.toString());
     setEditDesc(tx.description || '');
@@ -288,7 +290,7 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
 
   const handleDelete = async (id: string, evt: React.MouseEvent) => {
     evt.stopPropagation();
-    if (!user || !currentProfile) return;
+    if (isSeller || !user || !currentProfile) return;
     if (!window.confirm('¿Eliminar este movimiento permanentemente?')) return;
 
     setDeletingId(id);
@@ -690,24 +692,28 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                               <Package size={15} />
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenEdit(tx, e)}
-                            className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-[#1A73E8] hover:bg-[#1A73E8]/10 active:scale-90 transition"
-                            title="Editar"
-                            aria-label="Editar movimiento"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleDelete(tx.id, e)}
-                            className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 active:scale-90 transition"
-                            title="Eliminar"
-                            aria-label="Eliminar movimiento"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {!isSeller && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => handleOpenEdit(tx, e)}
+                                className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-[#1A73E8] hover:bg-[#1A73E8]/10 active:scale-90 transition"
+                                title="Editar"
+                                aria-label="Editar movimiento"
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => handleDelete(tx.id, e)}
+                                className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 active:scale-90 transition"
+                                title="Eliminar"
+                                aria-label="Eliminar movimiento"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

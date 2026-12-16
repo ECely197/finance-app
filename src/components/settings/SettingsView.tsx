@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { usePaymentMethods } from '../../hooks/usePaymentMethods';
 import type { PaymentMethodConfig } from '../../types/paymentMethods';
+import { BusinessTeamTelegramSection } from './BusinessTeamTelegramSection';
 
 export const SettingsView = () => {
   const { user, profiles, setProfiles, currentProfile, setCurrentProfile } = useAppStore();
@@ -241,11 +242,14 @@ export const SettingsView = () => {
       </AnimatePresence>
 
       <div>
-        <h2 className="text-3xl font-extrabold text-slate-800 tracking-tight">Ajustes</h2>
-        <p className="text-slate-500 font-medium mt-1">
-          Configura tus espacios de trabajo, pasarelas de crédito y variables maestras
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Ajustes</h2>
+        <p className="text-sm text-slate-500 dark:text-zinc-400 font-medium mt-0.5">
+          Configura tu equipo, Telegram, espacios de trabajo y pasarelas de pago
         </p>
       </div>
+
+      {/* Equipo, Vendedores y Vinculación con Telegram (Solo Dueño) */}
+      <BusinessTeamTelegramSection />
 
       {/* 1. Panel de Pasarelas de Pago y Comisiones (ERP SofiLu) */}
       <motion.div

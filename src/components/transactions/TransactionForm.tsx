@@ -57,11 +57,17 @@ export const TransactionForm = ({
   preset?: TransactionPreset | null;
 }) => {
   const navigate = useNavigate();
-  const { user, profiles, currentProfile } = useAppStore();
+  const { user, profiles, currentProfile, userRole, ownerUid, businessId, userDisplayName } = useAppStore();
+  const isSeller = userRole === 'seller';
+  const effectiveOwnerUid = ownerUid || user?.uid || '';
+  const effectiveBusinessId = businessId || effectiveOwnerUid;
   const { methods, calculatePaymentBreakdown } = usePaymentMethods();
 
-  // Segmento principal y subtipo de gasto
-  const [segment, setSegment] = useState<Segment>(() => resolveInitialSegment(preset));
+  // Segmento principal y subtipo de gasto (Vendedor solo puede Venta o Gasto)
+  const [segment, setSegment] = useState<Segment>(() => {
+    const init = resolveInitialSegment(preset);
+    return userRole === 'seller' && init === 'inversion' ? 'venta' : init;
+  });
   const [expenseSubType, setExpenseSubType] = useState<ExpenseSubType>(
     preset?.type === 'gasto_fijo' ? 'gasto_fijo' : 'gasto_variable'
   );
@@ -129,26 +135,28 @@ export const TransactionForm = ({
   }, [currentProfile, selectedProfileId]);
 
   useEffect(() => {
-    if (!user || !selectedProfileId) return;
+    if (!effectiveOwnerUid || !selectedProfileId) return;
 
     const loadMetadata = async () => {
       try {
-        const cats = await getCategories(user.uid, selectedProfileId);
-        const invs = await getInvestments(user.uid, selectedProfileId);
+        const cats = await getCategories(effectiveOwnerUid, selectedProfileId);
+        const invs = isSeller ? [] : await getInvestments(effectiveOwnerUid, selectedProfileId);
 
-        // Ordenar por frecuencia de uso
-        try {
-          const txRef = collection(db, `users/${user.uid}/profiles/${selectedProfileId}/transactions`);
-          const qTx = query(txRef, orderBy('date', 'desc'), limit(50));
-          const txSnap = await getDocs(qTx);
-          const freq: Record<string, number> = {};
-          txSnap.docs.forEach((d) => {
-            const t = d.data();
-            if (t.categoryId) freq[t.categoryId] = (freq[t.categoryId] || 0) + 1;
-          });
-          cats.sort((a, b) => (freq[b.id] || 0) - (freq[a.id] || 0));
-        } catch (e) {
-          console.error('Error sorting categories', e);
+        // Ordenar por frecuencia de uso (solo dueño; vendedor tiene lectura limitada)
+        if (!isSeller) {
+          try {
+            const txRef = collection(db, `users/${effectiveOwnerUid}/profiles/${selectedProfileId}/transactions`);
+            const qTx = query(txRef, orderBy('date', 'desc'), limit(50));
+            const txSnap = await getDocs(qTx);
+            const freq: Record<string, number> = {};
+            txSnap.docs.forEach((d) => {
+              const t = d.data();
+              if (t.categoryId) freq[t.categoryId] = (freq[t.categoryId] || 0) + 1;
+            });
+            cats.sort((a, b) => (freq[b.id] || 0) - (freq[a.id] || 0));
+          } catch (e) {
+            console.error('Error sorting categories', e);
+          }
         }
 
         setCategories(cats);
@@ -161,7 +169,7 @@ export const TransactionForm = ({
 
     loadMetadata();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, selectedProfileId]);
+  }, [effectiveOwnerUid, selectedProfileId, isSeller]);
 
   const activeMethodConfig = useMemo(() => {
     return methods.find((m) => m.id === paymentMethod) || methods[0];
@@ -302,15 +310,18 @@ export const TransactionForm = ({
       const txId = crypto.randomUUID();
       let nuevoSeparadoId: string | undefined = undefined;
 
+      // Bloqueo de fecha para vendedor: siempre el dia actual de Colombia
+      const effectiveDateStr = isSeller ? getTodayColombia() : date;
+
       // 1. Apartados
       if (type === 'ingreso' && isSeparado) {
         let fotoUrl = '';
         if (fotoProd) {
-          fotoUrl = await uploadSeparadoImage(user.uid, selectedProfileId, fotoProd);
+          fotoUrl = await uploadSeparadoImage(effectiveOwnerUid, selectedProfileId, fotoProd);
         }
 
-        const selectedDate = createColombiaDateTime(date);
-        nuevoSeparadoId = await createSeparado(user.uid, selectedProfileId, {
+        const selectedDate = createColombiaDateTime(effectiveDateStr);
+        nuevoSeparadoId = await createSeparado(effectiveOwnerUid, selectedProfileId, {
           fotoUrl,
           valorTotal: Number(valorTotal),
           totalAbonado: parseFloat(amount),
@@ -331,7 +342,7 @@ export const TransactionForm = ({
         });
       }
 
-      const selectedDate = createColombiaDateTime(date);
+      const selectedDate = createColombiaDateTime(effectiveDateStr);
       const now = new Date();
       const finalAmount = parseFloat(amount);
       const selectedCatNames = effectiveCatIds.map((id) => categories.find((c) => c.id === id)?.name || id);
@@ -342,12 +353,16 @@ export const TransactionForm = ({
         amount: finalAmount,
         type: type as any,
         date: selectedDate,
+        dateStr: effectiveDateStr,
         categoryId: primaryCategoryId,
         category: categoryString,
         categories: selectedCatNames,
         categoryIds: effectiveCatIds,
         description: description.trim(),
         createdAt: now,
+        createdByUid: user.uid,
+        createdByName: userDisplayName || user.email || (isSeller ? 'Vendedor' : 'Dueño'),
+        businessId: effectiveBusinessId,
       };
 
       if (type === 'ingreso') {
@@ -383,11 +398,11 @@ export const TransactionForm = ({
         txPayload.disbursementStatus = 'desembolsado';
       }
 
-      await createTransaction(user.uid, selectedProfileId, txId, txPayload);
+      await createTransaction(effectiveOwnerUid, selectedProfileId, txId, txPayload);
 
       // Asignación automática de ROI en segundo plano (no bloquea el guardado)
-      if (type === 'ingreso' && autoAssignROI && activeInvestments.length > 0) {
-        const uidSnapshot = user.uid;
+      if (!isSeller && type === 'ingreso' && autoAssignROI && activeInvestments.length > 0) {
+        const uidSnapshot = effectiveOwnerUid;
         const profileIdSnapshot = selectedProfileId;
         const saleDateStr = date;
         const saleAmountNet = Number(txPayload.amount) || finalAmount;
@@ -484,11 +499,11 @@ export const TransactionForm = ({
       {/* Cabecera: Segmented Control con layoutId */}
       <div className="shrink-0 px-5 pt-3 pb-2 pr-14">
         <div
-          className="grid grid-cols-3 p-1 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23]"
+          className={`grid p-1 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] ${isSeller ? 'grid-cols-2' : 'grid-cols-3'}`}
           role="tablist"
           aria-label="Tipo de movimiento"
         >
-          {SEGMENTS.map((seg) => {
+          {(isSeller ? SEGMENTS.filter((s) => s.id !== 'inversion') : SEGMENTS).map((seg) => {
             const active = segment === seg.id;
             return (
               <button
@@ -871,19 +886,21 @@ export const TransactionForm = ({
                     )}
 
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label htmlFor="tx-date" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
-                          Fecha
-                        </label>
-                        <input
-                          id="tx-date"
-                          type="date"
-                          required
-                          value={date}
-                          onChange={(e) => setDate(e.target.value)}
-                          className={inputCompact}
-                        />
-                      </div>
+                      {!isSeller && (
+                        <div>
+                          <label htmlFor="tx-date" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+                            Fecha
+                          </label>
+                          <input
+                            id="tx-date"
+                            type="date"
+                            required
+                            value={date}
+                            onChange={(e) => setDate(e.target.value)}
+                            className={inputCompact}
+                          />
+                        </div>
+                      )}
 
                       {isCreditGateway && (
                         <div>
@@ -945,7 +962,7 @@ export const TransactionForm = ({
                       </label>
                     )}
 
-                    {profiles.length > 1 && (
+                    {!isSeller && profiles.length > 1 && (
                       <div>
                         <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
                           Espacio

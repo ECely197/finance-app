@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home, Plus, TrendingUp, Settings, LogOut,
-  ScrollText, Target, CheckSquare, Moon, Sun, CalendarClock, X, Sparkles
+  ScrollText, Target, CheckSquare, Moon, Sun, CalendarClock, X, Sparkles, Store
 } from 'lucide-react';
 import { ProfileSelector } from './ProfileSelector';
 import { TransactionForm } from '../transactions/TransactionForm';
@@ -26,6 +26,7 @@ export const MainLayout = () => {
   const [showClosingModal, setShowClosingModal] = useState(false);
 
   const {
+    userRole,
     isPomodoroRunning,
     isDarkMode,
     toggleDarkMode,
@@ -38,15 +39,19 @@ export const MainLayout = () => {
     closeAIChat,
   } = useAppStore();
 
-  const navItems = [
-    { name: 'Inicio', path: '/dashboard', icon: Home },
-    { name: 'Historial', path: '/transactions', icon: ScrollText },
-    { name: 'Deudas y metas', path: '/obligations', icon: Target },
-    { name: 'Inversiones', path: '/investments', icon: TrendingUp },
-    { name: 'Gastos fijos', path: '/recurring', icon: CalendarClock },
-    { name: 'Proyectos', path: '/projects', icon: CheckSquare },
-    { name: 'Ajustes', path: '/settings', icon: Settings },
-  ];
+  const isSeller = userRole === 'seller';
+
+  const navItems = isSeller
+    ? [{ name: 'Caja del Día', path: '/caja', icon: Store }]
+    : [
+        { name: 'Inicio', path: '/dashboard', icon: Home },
+        { name: 'Historial', path: '/transactions', icon: ScrollText },
+        { name: 'Deudas y metas', path: '/obligations', icon: Target },
+        { name: 'Inversiones', path: '/investments', icon: TrendingUp },
+        { name: 'Gastos fijos', path: '/recurring', icon: CalendarClock },
+        { name: 'Proyectos', path: '/projects', icon: CheckSquare },
+        { name: 'Ajustes', path: '/settings', icon: Settings },
+      ];
 
   // 4 pestañas limpias para barra flotante One UI 9.5 (adaptable desde 280px)
   const mobileNavItems = [
@@ -83,10 +88,10 @@ export const MainLayout = () => {
 
   return (
     <>
-      <GlobalCommandPalette />
-      <GlobalTaskTicker />
-      <DailyClosingModal isOpen={showClosingModal} onClose={() => setShowClosingModal(false)} />
-      <AIChatSheet isOpen={isAIChatOpen} onClose={closeAIChat} />
+      {!isSeller && <GlobalCommandPalette />}
+      {!isSeller && <GlobalTaskTicker />}
+      {!isSeller && <DailyClosingModal isOpen={showClosingModal} onClose={() => setShowClosingModal(false)} />}
+      {!isSeller && <AIChatSheet isOpen={isAIChatOpen} onClose={closeAIChat} />}
 
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-black text-slate-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-x-hidden selection:bg-[#1A73E8]/15 selection:text-[#1A73E8]">
 
@@ -141,13 +146,15 @@ export const MainLayout = () => {
           </nav>
 
           <div className="mt-auto pt-3 border-t border-slate-200/70 dark:border-white/[0.06] space-y-1">
-            <button
-              onClick={() => setShowClosingModal(true)}
-              className="flex items-center gap-3 px-3.5 h-10 text-slate-600 dark:text-zinc-400 hover:text-[#1A73E8] hover:bg-[#EEF2F6]/70 dark:hover:bg-[#1F1F23] rounded-full transition-colors w-full font-medium text-sm"
-            >
-              <CalendarClock size={18} />
-              <span>Cierre del día</span>
-            </button>
+            {!isSeller && (
+              <button
+                onClick={() => setShowClosingModal(true)}
+                className="flex items-center gap-3 px-3.5 h-10 text-slate-600 dark:text-zinc-400 hover:text-[#1A73E8] hover:bg-[#EEF2F6]/70 dark:hover:bg-[#1F1F23] rounded-full transition-colors w-full font-medium text-sm"
+              >
+                <CalendarClock size={18} />
+                <span>Cierre del día</span>
+              </button>
+            )}
             <button
               onClick={handleLogout}
               className="flex items-center gap-3 px-3.5 h-10 text-slate-600 dark:text-zinc-400 hover:text-rose-600 hover:bg-rose-500/10 rounded-full transition-colors w-full font-medium text-sm"
@@ -167,15 +174,17 @@ export const MainLayout = () => {
             </div>
 
             <div className="ml-auto flex items-center gap-1.5 shrink-0">
-              <button
-                onClick={openAIChat}
-                className="h-10 px-3 max-[360px]:w-10 max-[360px]:px-0 flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#1A73E8]/12 to-indigo-500/12 hover:from-[#1A73E8]/18 hover:to-indigo-500/18 text-[#1A73E8] dark:text-[#60A5FA] border border-[#1A73E8]/20 rounded-full text-xs font-semibold active:scale-95 transition"
-                title="Preguntar a la IA"
-                aria-label="Preguntar a la IA"
-              >
-                <Sparkles size={16} strokeWidth={2.2} className="shrink-0" />
-                <span className="max-[360px]:hidden">IA</span>
-              </button>
+              {!isSeller && (
+                <button
+                  onClick={openAIChat}
+                  className="h-10 px-3 max-[360px]:w-10 max-[360px]:px-0 flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#1A73E8]/12 to-indigo-500/12 hover:from-[#1A73E8]/18 hover:to-indigo-500/18 text-[#1A73E8] dark:text-[#60A5FA] border border-[#1A73E8]/20 rounded-full text-xs font-semibold active:scale-95 transition"
+                  title="Preguntar a la IA"
+                  aria-label="Preguntar a la IA"
+                >
+                  <Sparkles size={16} strokeWidth={2.2} className="shrink-0" />
+                  <span className="max-[360px]:hidden">IA</span>
+                </button>
+              )}
               <button
                 onClick={toggleDarkMode}
                 className="md:hidden w-10 h-10 flex items-center justify-center text-slate-600 dark:text-zinc-300 bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full active:scale-95 transition"
@@ -184,7 +193,18 @@ export const MainLayout = () => {
               >
                 {isDarkMode ? <Sun size={17} className="text-amber-400" /> : <Moon size={17} />}
               </button>
-              <ProfileSelector />
+              {isSeller ? (
+                <button
+                  onClick={handleLogout}
+                  className="h-10 px-3 flex items-center justify-center gap-1.5 text-rose-600 dark:text-rose-400 bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full text-xs font-semibold active:scale-95 transition"
+                  title="Cerrar sesión"
+                >
+                  <LogOut size={15} />
+                  <span>Salir</span>
+                </button>
+              ) : (
+                <ProfileSelector />
+              )}
             </div>
           </header>
 
@@ -203,7 +223,8 @@ export const MainLayout = () => {
           </div>
         </main>
 
-        {/* Barra inferior flotante One UI 9.5 tipo capsula (adaptable desde 280px) */}
+        {/* Barra inferior flotante One UI 9.5 tipo capsula (solo Dueño) */}
+        {!isSeller && (
         <div className="md:hidden fixed bottom-3 left-3 right-3 max-[340px]:left-2 max-[340px]:right-2 z-50 flex justify-center pointer-events-none pb-[env(safe-area-inset-bottom)]">
           <nav
             className="pointer-events-auto w-full max-w-md rounded-full backdrop-blur-xl bg-white/85 dark:bg-[#18181B]/85 border border-slate-200/70 dark:border-white/[0.08] shadow-[0_8px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-4 gap-1"
@@ -240,6 +261,7 @@ export const MainLayout = () => {
             ))}
           </nav>
         </div>
+        )}
 
         {/* FocusLock Overlay */}
         <AnimatePresence>

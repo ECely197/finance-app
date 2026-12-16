@@ -8,9 +8,23 @@ export interface Profile {
   createdAt?: any;
 }
 
+export type UserRole = 'owner' | 'seller';
+
 interface AppState {
   user: User | null;
   setUser: (user: User | null) => void;
+  userRole: UserRole;
+  businessId: string | null;
+  ownerUid: string | null;
+  userDisplayName: string;
+  sellerActive: boolean;
+  setRoleContext: (ctx: {
+    userRole: UserRole;
+    businessId: string | null;
+    ownerUid: string | null;
+    userDisplayName: string;
+    sellerActive?: boolean;
+  }) => void;
   profiles: Profile[];
   setProfiles: (profiles: Profile[]) => void;
   currentProfile: Profile | null;
@@ -62,6 +76,13 @@ if (typeof document !== 'undefined') {
 export const useAppStore = create<AppState>((set) => ({
   user: null,
   setUser: (user) => set({ user }),
+  userRole: 'owner',
+  businessId: null,
+  ownerUid: null,
+  userDisplayName: '',
+  sellerActive: true,
+  setRoleContext: ({ userRole, businessId, ownerUid, userDisplayName, sellerActive = true }) =>
+    set({ userRole, businessId, ownerUid, userDisplayName, sellerActive }),
   profiles: [],
   setProfiles: (profiles) => set({ profiles }),
   currentProfile: null,

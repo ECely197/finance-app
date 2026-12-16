@@ -3,7 +3,7 @@ import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyBQ8K3dP5_j749SovnebOn-MGh9NBpGtxM",
   authDomain: "finance-app-83c48.firebaseapp.com",
   projectId: "finance-app-83c48",
