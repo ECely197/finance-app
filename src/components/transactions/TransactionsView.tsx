@@ -31,8 +31,8 @@ import {
 
 const SHEET_SPRING = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 32,
+  stiffness: 420,
+  damping: 36,
 };
 
 const RANGE_OPTIONS = [
@@ -40,15 +40,15 @@ const RANGE_OPTIONS = [
   { value: 'last_7_days', label: 'Últimos 7 días' },
   { value: 'this_month', label: 'Este mes' },
   { value: 'last_month', label: 'Mes pasado' },
-  { value: 'all', label: 'Todo el historial' },
-  { value: 'custom', label: 'Elegir fechas' },
+  { value: 'all', label: 'Todo' },
+  { value: 'custom', label: 'Fechas' },
 ];
 
 const TYPE_FILTERS = [
   { id: 'Todos', label: 'Todos' },
-  { id: 'Ingresos', label: 'Ventas / Ingresos' },
-  { id: 'Gastos Fijos', label: 'Gastos fijos' },
-  { id: 'Gastos Variables', label: 'Gastos del día' },
+  { id: 'Ingresos', label: 'Ventas' },
+  { id: 'Gastos Fijos', label: 'Fijos' },
+  { id: 'Gastos Variables', label: 'Del día' },
   { id: 'Innecesarios', label: 'Evitables' },
   { id: 'Inversiones', label: 'Inversiones' },
   { id: 'Apartados', label: 'Apartados' },
@@ -84,7 +84,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
   const [editDate, setEditDate] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Apartados
   const { separados } = useSeparadosData();
   const [editingApartado, setEditingApartado] = useState<Separado | null>(null);
 
@@ -107,8 +106,8 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
     const newStatus = isCurrentlyPending ? 'desembolsado' : 'pendiente';
     try {
       await toggleTransactionDisbursement(user.uid, currentProfile.id, tx.id, newStatus);
-      setToastMsg(newStatus === 'desembolsado' ? '¡Listo! Marcado como pagado' : 'Marcado como pendiente por recibir');
-      setTimeout(() => setToastMsg(''), 3000);
+      setToastMsg(newStatus === 'desembolsado' ? 'Marcado como liquidado' : 'Marcado como pendiente');
+      setTimeout(() => setToastMsg(''), 2800);
     } catch (err) {
       console.error(err);
     }
@@ -170,7 +169,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
   const filteredList = useMemo(() => {
     let filtered = transactions;
 
-    // 1. Tipo
     if (activeFilter !== 'Todos') {
       filtered = filtered.filter((t) => {
         if (activeFilter === 'Ingresos') return t.type === 'ingreso';
@@ -192,7 +190,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
       });
     }
 
-    // 2. Categoría
     if (selectedCategory !== 'all') {
       filtered = filtered.filter((t) => {
         if (t.categoryId === selectedCategory) return true;
@@ -202,7 +199,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
       });
     }
 
-    // 3. Rango de Fechas (zona horaria America/Bogota)
     const { start, end } = getColombiaRangeBounds(timeRange, customStart, customEnd);
     if (start || end) {
       filtered = filtered.filter((t) => {
@@ -213,7 +209,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
       });
     }
 
-    // 4. Búsqueda de texto
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       filtered = filtered.filter(
@@ -280,12 +275,12 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
         date: selectedDate,
       });
       setEditingTx(null);
-      setToastMsg('¡Listo! Movimiento actualizado');
-      setTimeout(() => setToastMsg(''), 3500);
+      setToastMsg('Movimiento actualizado');
+      setTimeout(() => setToastMsg(''), 3000);
     } catch (err) {
       console.error(err);
-      setToastMsg('No se pudo actualizar. Inténtalo de nuevo.');
-      setTimeout(() => setToastMsg(''), 3500);
+      setToastMsg('Error al actualizar');
+      setTimeout(() => setToastMsg(''), 3000);
     } finally {
       setIsUpdating(false);
     }
@@ -294,13 +289,13 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
   const handleDelete = async (id: string, evt: React.MouseEvent) => {
     evt.stopPropagation();
     if (!user || !currentProfile) return;
-    if (!window.confirm('¿Seguro que deseas eliminar este movimiento? Esto actualizará tu saldo.')) return;
+    if (!window.confirm('¿Eliminar este movimiento permanentemente?')) return;
 
     setDeletingId(id);
     try {
       await deleteTransaction(user.uid, currentProfile.id, id);
       setToastMsg('Movimiento eliminado');
-      setTimeout(() => setToastMsg(''), 3000);
+      setTimeout(() => setToastMsg(''), 2500);
     } catch (e) {
       console.error(e);
     } finally {
@@ -311,23 +306,25 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
   const formatCurrency = (val: number) =>
     `${val < 0 ? '-' : ''}$${Math.abs(val).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`;
 
-  const inputBase =
-    'w-full min-h-[52px] px-4 py-3 bg-white dark:bg-[#1C1C1E] border border-slate-300 dark:border-white/15 rounded-2xl text-base font-semibold text-[#111827] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]';
+  const inputCompact =
+    'w-full h-11 px-3.5 bg-[#EEF2F6] dark:bg-[#1F1F23] border border-transparent focus:border-[#1A73E8] rounded-xl text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none transition-colors';
 
   return (
-    <div className={`w-full max-w-5xl mx-auto space-y-6 ${hideHeader ? '' : 'pb-12'}`}>
-      {/* Encabezado */}
-      {!hideHeader && (
-        <div className="pt-1">
-          <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400">{currentProfile?.name || 'SofiLu'}</p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111827] dark:text-white tracking-tight">Movimientos</h1>
-        </div>
-      )}
+    <div className={`w-full max-w-5xl mx-auto space-y-4 ${hideHeader ? '' : 'pb-8'}`}>
+      {/* Header + Periodo */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        {!hideHeader && (
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              {currentProfile?.name || 'SofiLu'}
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+              Historial
+            </h1>
+          </div>
+        )}
 
-      {/* Selector de Periodo (siempre claro y visible) */}
-      <div>
-        <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400 mb-2">Mostrar movimientos de:</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
           {RANGE_OPTIONS.map((opt) => {
             const isActive = timeRange === opt.value;
             return (
@@ -336,10 +333,10 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                 type="button"
                 onClick={() => setTimeRange(opt.value)}
                 aria-pressed={isActive}
-                className={`min-h-[48px] px-4 rounded-full border-2 text-base font-semibold active:scale-95 transition ${
+                className={`h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition ${
                   isActive
-                    ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#161618] text-[#111827] dark:text-zinc-200'
+                    ? 'bg-[#1A73E8] text-white shadow-xs'
+                    : 'bg-white dark:bg-[#141416] text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-white/[0.06] hover:bg-slate-50 dark:hover:bg-[#1F1F23]'
                 }`}
               >
                 {opt.label}
@@ -347,54 +344,58 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
             );
           })}
         </div>
-
-        {timeRange === 'custom' && (
-          <div className="app-card mt-3 p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setActiveDateField(activeDateField === 'start' ? null : 'start')}
-                className={`min-h-[60px] flex flex-col items-start justify-center px-4 rounded-2xl border-2 text-left ${
-                  activeDateField === 'start' ? 'border-[#2563EB] bg-[#2563EB]/10' : 'border-slate-200 dark:border-white/10'
-                }`}
-              >
-                <span className="text-sm font-semibold text-[#4B5563] dark:text-zinc-400">Desde</span>
-                <span className="text-base font-bold text-[#111827] dark:text-white">{customStart || 'Elegir'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveDateField(activeDateField === 'end' ? null : 'end')}
-                className={`min-h-[60px] flex flex-col items-start justify-center px-4 rounded-2xl border-2 text-left ${
-                  activeDateField === 'end' ? 'border-[#2563EB] bg-[#2563EB]/10' : 'border-slate-200 dark:border-white/10'
-                }`}
-              >
-                <span className="text-sm font-semibold text-[#4B5563] dark:text-zinc-400">Hasta</span>
-                <span className="text-base font-bold text-[#111827] dark:text-white">{customEnd || 'Elegir'}</span>
-              </button>
-            </div>
-            {activeDateField && (
-              <MiniCalendar
-                selectedDate={activeDateField === 'start' ? customStart : customEnd}
-                onSelect={(date) => {
-                  if (activeDateField === 'start') setCustomStart(date);
-                  else setCustomEnd(date);
-                  setActiveDateField(null);
-                }}
-                onClose={() => {
-                  if (activeDateField === 'start') setCustomStart('');
-                  else setCustomEnd('');
-                  setActiveDateField(null);
-                }}
-              />
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Buscador y Filtros */}
-      <section className="app-card p-4 sm:p-5 space-y-4">
-        {/* Filtros de tipo */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide md:flex-wrap">
+      {/* Fechas personalizadas */}
+      {timeRange === 'custom' && (
+        <div className="app-card p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveDateField(activeDateField === 'start' ? null : 'start')}
+              className={`h-12 flex flex-col items-start justify-center px-3.5 rounded-2xl border text-left ${
+                activeDateField === 'start'
+                  ? 'border-[#1A73E8] bg-[#1A73E8]/8'
+                  : 'border-slate-200/70 dark:border-white/[0.08] bg-[#EEF2F6]/60 dark:bg-[#1F1F23]'
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Desde</span>
+              <span className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{customStart || 'Elegir'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDateField(activeDateField === 'end' ? null : 'end')}
+              className={`h-12 flex flex-col items-start justify-center px-3.5 rounded-2xl border text-left ${
+                activeDateField === 'end'
+                  ? 'border-[#1A73E8] bg-[#1A73E8]/8'
+                  : 'border-slate-200/70 dark:border-white/[0.08] bg-[#EEF2F6]/60 dark:bg-[#1F1F23]'
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Hasta</span>
+              <span className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{customEnd || 'Elegir'}</span>
+            </button>
+          </div>
+          {activeDateField && (
+            <MiniCalendar
+              selectedDate={activeDateField === 'start' ? customStart : customEnd}
+              onSelect={(date) => {
+                if (activeDateField === 'start') setCustomStart(date);
+                else setCustomEnd(date);
+                setActiveDateField(null);
+              }}
+              onClose={() => {
+                if (activeDateField === 'start') setCustomStart('');
+                else setCustomEnd('');
+                setActiveDateField(null);
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Filtros + Buscador */}
+      <section className="app-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 md:flex-wrap">
           {TYPE_FILTERS.map((f) => {
             const isActive = activeFilter === f.id;
             return (
@@ -403,10 +404,10 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                 type="button"
                 onClick={() => setActiveFilter(f.id)}
                 aria-pressed={isActive}
-                className={`min-h-[48px] px-4 rounded-full border-2 font-semibold text-base whitespace-nowrap shrink-0 active:scale-95 transition ${
+                className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition ${
                   isActive
-                    ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400'
-                    : 'border-slate-200 dark:border-white/10 bg-[#F6F7F9] dark:bg-[#1C1C1E] text-[#4B5563] dark:text-zinc-300'
+                    ? 'bg-[#1A73E8]/12 text-[#1A73E8] dark:text-[#60A5FA]'
+                    : 'bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {f.label}
@@ -415,17 +416,16 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
           })}
         </div>
 
-        {/* Buscador y selector de categoria */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="relative">
-            <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#4B5563] dark:text-zinc-400 pointer-events-none" />
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nota o categoría..."
+              placeholder="Buscar nota o categoría..."
               aria-label="Buscar movimientos"
-              className="w-full min-h-[52px] pl-12 pr-4 bg-[#F6F7F9] dark:bg-[#1C1C1E] border border-slate-200 dark:border-white/10 rounded-2xl text-base font-medium text-[#111827] dark:text-white placeholder:text-[#6B7280] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]"
+              className="w-full h-10 pl-10 pr-3.5 bg-[#EEF2F6] dark:bg-[#1F1F23] rounded-full text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/30"
             />
           </div>
 
@@ -433,24 +433,24 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
             <button
               type="button"
               onClick={() => setShowCatDropdown(!showCatDropdown)}
-              className="w-full min-h-[52px] flex items-center justify-between bg-[#F6F7F9] dark:bg-[#1C1C1E] border border-slate-200 dark:border-white/10 text-[#111827] dark:text-white px-4 rounded-2xl font-semibold text-base active:scale-[0.98] transition"
+              className="w-full h-10 flex items-center justify-between bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-200 px-3.5 rounded-full font-medium text-sm active:scale-[0.98] transition"
             >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Tag size={18} className="text-[#4B5563] dark:text-zinc-400 shrink-0" />
+              <span className="flex items-center gap-2 min-w-0">
+                <Tag size={14} className="text-slate-400 shrink-0" />
                 <span className="truncate">
                   {selectedCategory === 'all' ? 'Todas las categorías' : categories[selectedCategory]}
                 </span>
               </span>
-              <ChevronDown size={20} className={`text-[#4B5563] shrink-0 transition-transform ${showCatDropdown ? 'rotate-180' : ''}`} />
+              <ChevronDown size={15} className={`text-slate-400 shrink-0 transition-transform ${showCatDropdown ? 'rotate-180' : ''}`} />
             </button>
 
             <AnimatePresence>
               {showCatDropdown && (
                 <motion.div
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  className="absolute left-0 right-0 mt-2 bg-white dark:bg-[#1C1C1E] rounded-[24px] shadow-xl border border-slate-200 dark:border-white/10 z-[100] p-2 max-h-72 overflow-y-auto custom-scrollbar"
+                  exit={{ opacity: 0, y: 4 }}
+                  className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#141416] rounded-2xl shadow-xl border border-slate-200/70 dark:border-white/[0.08] z-[100] p-1.5 max-h-64 overflow-y-auto custom-scrollbar"
                 >
                   <button
                     type="button"
@@ -458,16 +458,16 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                       setSelectedCategory('all');
                       setShowCatDropdown(false);
                     }}
-                    className={`w-full min-h-[48px] flex items-center justify-between px-4 rounded-xl text-left text-base font-semibold ${
+                    className={`w-full h-9 flex items-center justify-between px-3 rounded-xl text-left text-sm font-medium ${
                       selectedCategory === 'all'
-                        ? 'bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400'
-                        : 'text-[#111827] dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                        ? 'bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#60A5FA] font-semibold'
+                        : 'text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#1F1F23]'
                     }`}
                   >
                     <span>Todas las categorías</span>
-                    {selectedCategory === 'all' && <Check size={18} strokeWidth={3} />}
+                    {selectedCategory === 'all' && <Check size={15} strokeWidth={2.5} />}
                   </button>
-                  <div className="h-px bg-slate-100 dark:bg-white/10 my-1" />
+                  <div className="h-px bg-slate-100 dark:bg-white/[0.06] my-1" />
                   {Object.entries(categories).map(([id, name]) => (
                     <button
                       key={id}
@@ -476,14 +476,14 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                         setSelectedCategory(id);
                         setShowCatDropdown(false);
                       }}
-                      className={`w-full min-h-[48px] flex items-center justify-between px-4 rounded-xl text-left text-base font-semibold ${
+                      className={`w-full h-9 flex items-center justify-between px-3 rounded-xl text-left text-sm font-medium ${
                         selectedCategory === id
-                          ? 'bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400'
-                          : 'text-[#111827] dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                          ? 'bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#60A5FA] font-semibold'
+                          : 'text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#1F1F23]'
                       }`}
                     >
                       <span className="truncate">{name}</span>
-                      {selectedCategory === id && <Check size={18} strokeWidth={3} />}
+                      {selectedCategory === id && <Check size={15} strokeWidth={2.5} />}
                     </button>
                   ))}
                 </motion.div>
@@ -493,65 +493,57 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
         </div>
       </section>
 
-      {/* Resumen del Periodo */}
+      {/* Resumen compacto del periodo */}
       {!loading && filteredList.length > 0 && (
-        <section className="app-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-            <h2 className="text-xl font-extrabold text-[#111827] dark:text-white">
-              Resumen: {currentOption.label}
-            </h2>
-            <span className="text-base font-semibold text-[#4B5563] dark:text-zinc-400">
-              {filteredList.length} {filteredList.length === 1 ? 'movimiento' : 'movimientos'}
+        <section className="app-card px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              {currentOption.label}
             </span>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              {filteredList.length} {filteredList.length === 1 ? 'registro' : 'registros'}
+              {filteredPending > 0 && (
+                <span className="text-amber-600 dark:text-amber-400 font-semibold tabular-nums">
+                  {' '}· Tránsito {formatCurrency(filteredPending)}
+                </span>
+              )}
+            </p>
           </div>
 
-          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-[#F6F7F9] dark:bg-zinc-900 p-4">
-              <dt className="text-base text-[#4B5563] dark:text-zinc-400">Entró</dt>
-              <dd className="text-xl font-extrabold text-[#059669] dark:text-emerald-400 mt-0.5">
-                +{formatCurrency(filteredIncome)}
-              </dd>
+          <div className="flex items-center gap-4 tabular-nums">
+            <div className="text-right">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ingresos</span>
+              <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">+{formatCurrency(filteredIncome)}</span>
             </div>
-            <div className="rounded-2xl bg-[#F6F7F9] dark:bg-zinc-900 p-4">
-              <dt className="text-base text-[#4B5563] dark:text-zinc-400">Salió</dt>
-              <dd className="text-xl font-extrabold text-[#DC2626] dark:text-red-400 mt-0.5">
-                -{formatCurrency(filteredExpense)}
-              </dd>
+            <div className="text-right">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Gastos</span>
+              <span className="text-sm font-bold text-rose-600 dark:text-rose-400">-{formatCurrency(filteredExpense)}</span>
             </div>
-            <div className="col-span-2 sm:col-span-1 rounded-2xl bg-[#111827] dark:bg-zinc-800 p-4">
-              <dt className="text-base text-slate-300">Balance</dt>
-              <dd className={`text-xl font-extrabold mt-0.5 ${filteredBalance < 0 ? 'text-red-400' : 'text-white'}`}>
+            <div className="px-3 py-1.5 rounded-xl bg-[#EEF2F6] dark:bg-[#1F1F23] text-right">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Neto</span>
+              <span className={`text-sm font-bold ${filteredBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
                 {formatCurrency(filteredBalance)}
-              </dd>
+              </span>
             </div>
-          </dl>
-
-          {filteredPending > 0 && (
-            <p className="mt-4 text-base font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-2xl px-4 py-3">
-              Además tienes <b>{formatCurrency(filteredPending)}</b> por recibir (Addi, Sistecrédito o tarjeta).
-            </p>
-          )}
+          </div>
         </section>
       )}
 
       {/* Lista de Movimientos */}
       {loading ? (
-        <div className="flex justify-center items-center h-56" role="status" aria-live="polite">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-slate-200 border-t-[#2563EB] rounded-full animate-spin" />
-            <p className="text-base font-semibold text-[#4B5563]">Cargando movimientos...</p>
-          </div>
+        <div className="flex justify-center items-center h-48" role="status" aria-live="polite">
+          <div className="w-8 h-8 border-[3px] border-slate-200 dark:border-zinc-800 border-t-[#1A73E8] rounded-full animate-spin" />
         </div>
       ) : filteredList.length === 0 ? (
-        <div className="app-card p-10 text-center">
-          <h3 className="text-xl font-bold text-[#111827] dark:text-white mb-2">No hay movimientos en "{currentOption.label}"</h3>
-          <p className="text-base text-[#4B5563] dark:text-zinc-400 max-w-md mx-auto">
-            Puedes tocar "Todo el historial" arriba para ver movimientos de fechas anteriores.
+        <div className="app-card p-8 text-center">
+          <p className="text-[15px] font-semibold text-slate-800 dark:text-white mb-1">Sin movimientos en "{currentOption.label}"</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
+            Cambia el período a "Todo" para ver registros anteriores.
           </p>
         </div>
       ) : (
         <section className="app-card overflow-hidden">
-          <ul className="divide-y divide-slate-100 dark:divide-white/[0.08]">
+          <ul className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {filteredList.map((tx) => {
               const isIncome = tx.type === 'ingreso';
               const isInvestment = tx.type === 'inversion';
@@ -560,22 +552,21 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
               const isCreditGateway = ['addi', 'sistecredito', 'tarjeta'].includes(tx.paymentMethod);
 
               const txColor = isPending
-                ? 'text-amber-700 dark:text-amber-400'
+                ? 'text-amber-600 dark:text-amber-400'
                 : isIncome
-                ? 'text-[#059669] dark:text-emerald-400'
+                ? 'text-emerald-600 dark:text-emerald-400'
                 : isInvestment
-                ? 'text-[#2563EB] dark:text-blue-400'
-                : 'text-[#DC2626] dark:text-red-400';
+                ? 'text-[#1A73E8] dark:text-[#60A5FA]'
+                : 'text-rose-600 dark:text-rose-400';
 
               const iconBg = isIncome
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#059669] dark:text-emerald-400'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                 : isInvestment
-                ? 'bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] dark:text-blue-400'
-                : 'bg-red-50 dark:bg-red-950/40 text-[#DC2626] dark:text-red-400';
+                ? 'bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#60A5FA]'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400';
 
               const sign = isIncome ? '+' : '-';
 
-              // Categorias multiples compatibles con arrays y strings
               const txCategories: string[] =
                 Array.isArray(tx.categories) && tx.categories.length > 0
                   ? tx.categories
@@ -595,8 +586,6 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                   ? 'Tarjeta'
                   : tx.paymentMethod === 'apartado'
                   ? 'Apartado'
-                  : tx.paymentMethod === 'contado'
-                  ? 'Efectivo / Transferencia'
                   : '';
 
               const isApartado =
@@ -607,119 +596,119 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
               return (
                 <li
                   key={tx.id}
-                  className={`p-4 sm:p-5 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.02] ${
+                  className={`px-4 py-3.5 transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02] ${
                     isDeleting ? 'opacity-50 pointer-events-none' : ''
                   }`}
                 >
-                  {/* Fila principal: Icono + Titulo/Fecha + Monto a la derecha */}
-                  <div className="flex items-start gap-3.5 sm:gap-4">
-                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 ${iconBg}`}>
+                  <div className="flex items-start gap-3">
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 ${iconBg}`}>
                       {isIncome ? (
-                        <ArrowUpRight size={24} strokeWidth={2.5} />
+                        <ArrowUpRight size={19} strokeWidth={2.3} />
                       ) : isInvestment ? (
-                        <TrendingUp size={24} strokeWidth={2.5} />
+                        <TrendingUp size={19} strokeWidth={2.3} />
                       ) : (
-                        <ArrowDownRight size={24} strokeWidth={2.5} />
+                        <ArrowDownRight size={19} strokeWidth={2.3} />
                       )}
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-lg font-bold text-[#111827] dark:text-white leading-snug break-words">
+                          <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white leading-snug truncate">
                             {title}
                           </h3>
                           {subtitleCategories && (
-                            <p className="text-base text-[#4B5563] dark:text-zinc-400 leading-snug mt-0.5">
+                            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 truncate mt-0.5">
                               {subtitleCategories}
                             </p>
                           )}
                         </div>
 
                         <div className="text-right shrink-0">
-                          <p className={`text-xl font-extrabold tracking-tight whitespace-nowrap ${txColor}`}>
+                          <p className={`text-[15px] font-bold tracking-tight tabular-nums whitespace-nowrap ${txColor}`}>
                             {sign}
                             {formatCurrency(tx.amount)}
                           </p>
                           {isPending && (
-                            <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Por recibir</span>
+                            <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                              En tránsito
+                            </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Fecha humana + metodo de pago */}
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-base text-[#4B5563] dark:text-zinc-400">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <Clock size={15} className="shrink-0" />
-                          {formatHumanDateTime(tx.date)}
-                        </span>
-                        {methodLabel && (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#111827] dark:text-zinc-300">
-                            {tx.paymentMethod === 'apartado' ? <Package size={15} /> : <CreditCard size={15} />}
-                            {methodLabel}
+                      {/* Meta + acciones compactas */}
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock size={12} />
+                            {formatHumanDateTime(tx.date)}
                           </span>
-                        )}
-                      </div>
+                          {methodLabel && (
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-zinc-300">
+                              {tx.paymentMethod === 'apartado' ? <Package size={12} /> : <CreditCard size={12} />}
+                              {methodLabel}
+                            </span>
+                          )}
+                          {tx.grossAmount && tx.commissionAmount > 0 && (
+                            <span className="tabular-nums text-[11px]">
+                              Bruto {formatCurrency(tx.grossAmount)} (-{tx.commissionRate || 0}%)
+                            </span>
+                          )}
+                        </div>
 
-                      {/* Detalle de comision si aplica */}
-                      {tx.grossAmount && tx.commissionAmount > 0 && (
-                        <p className="mt-1.5 text-sm font-medium text-[#4B5563] dark:text-zinc-400">
-                          Venta total: {formatCurrency(tx.grossAmount)} · Comisión ({tx.commissionRate || 0}%): -
-                          {formatCurrency(tx.commissionAmount)}
-                        </p>
-                      )}
-
-                      {/* Acciones grandes y faciles de tocar */}
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {isPending && (
+                        <div className="flex items-center gap-1">
+                          {isPending && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleDisbursement(tx, e)}
+                              className="h-7 px-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] flex items-center gap-1 active:scale-95 transition"
+                            >
+                              <Check size={12} strokeWidth={2.8} />
+                              Recibido
+                            </button>
+                          )}
+                          {!isPending && isCreditGateway && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleDisbursement(tx, e)}
+                              className="h-7 px-2.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] flex items-center gap-1 active:scale-95 transition"
+                              title="Toca para volver a marcar como pendiente"
+                            >
+                              <Check size={12} strokeWidth={2.6} />
+                              Liquidado
+                            </button>
+                          )}
+                          {isApartado && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleOpenApartadoEdit(tx, e)}
+                              className="w-8 h-8 flex items-center justify-center rounded-full text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 active:scale-90 transition"
+                              title="Editar apartado"
+                              aria-label="Editar apartado"
+                            >
+                              <Package size={15} />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={(e) => handleToggleDisbursement(tx, e)}
-                            className="min-h-[48px] px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-base flex items-center gap-1.5 active:scale-95 transition"
+                            onClick={(e) => handleOpenEdit(tx, e)}
+                            className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-[#1A73E8] hover:bg-[#1A73E8]/10 active:scale-90 transition"
+                            title="Editar"
+                            aria-label="Editar movimiento"
                           >
-                            <Check size={18} strokeWidth={3} />
-                            Ya me pagaron ✓
+                            <Pencil size={15} />
                           </button>
-                        )}
-                        {!isPending && isCreditGateway && (
                           <button
                             type="button"
-                            onClick={(e) => handleToggleDisbursement(tx, e)}
-                            className="min-h-[48px] px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#059669] dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 font-semibold text-sm flex items-center gap-1.5 active:scale-95 transition"
-                            title="Toca si quieres volver a marcarlo como pendiente"
+                            onClick={(e) => handleDelete(tx.id, e)}
+                            className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 active:scale-90 transition"
+                            title="Eliminar"
+                            aria-label="Eliminar movimiento"
                           >
-                            <Check size={16} strokeWidth={3} />
-                            Pagado
+                            <Trash2 size={15} />
                           </button>
-                        )}
-                        {isApartado && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenApartadoEdit(tx, e)}
-                            className="min-h-[48px] px-3.5 rounded-xl border border-slate-300 dark:border-white/15 text-[#111827] dark:text-zinc-200 font-semibold text-base flex items-center gap-1.5 active:scale-95 transition"
-                          >
-                            <Package size={18} />
-                            Ver apartado
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => handleOpenEdit(tx, e)}
-                          className="min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-[#4B5563] dark:text-zinc-300 hover:text-[#2563EB] font-semibold text-base flex items-center gap-1.5 active:scale-95 transition"
-                          aria-label="Editar movimiento"
-                        >
-                          <Pencil size={17} />
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDelete(tx.id, e)}
-                          className="min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-[#4B5563] dark:text-zinc-300 hover:text-[#DC2626] font-semibold text-base flex items-center gap-1.5 active:scale-95 transition"
-                          aria-label="Eliminar movimiento"
-                        >
-                          <Trash2 size={17} />
-                          Borrar
-                        </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -746,34 +735,34 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => !isUpdating && setEditingTx(null)}
-              className="absolute inset-0 bg-black/50"
+              className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
             />
 
             <motion.div
-              initial={{ opacity: 0, y: 40 }}
+              initial={{ opacity: 0, y: 32 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 40 }}
+              exit={{ opacity: 0, y: 32 }}
               transition={SHEET_SPRING}
               role="dialog"
               aria-modal="true"
               aria-label="Editar movimiento"
-              className="bg-white dark:bg-[#161618] w-full max-w-lg rounded-t-[32px] sm:rounded-[32px] shadow-2xl relative overflow-y-auto max-h-[90vh] z-10 p-6 sm:p-7 border border-slate-200/70 dark:border-white/10"
+              className="bg-white dark:bg-[#141416] w-full max-w-md rounded-t-[28px] sm:rounded-[28px] shadow-2xl relative overflow-y-auto max-h-[88vh] z-10 p-5 border border-slate-200/70 dark:border-white/[0.08]"
             >
-              <div className="flex justify-between items-center mb-5">
-                <h3 className="text-2xl font-extrabold text-[#111827] dark:text-white">Editar movimiento</h3>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Editar movimiento</h3>
                 <button
                   type="button"
                   onClick={() => setEditingTx(null)}
-                  className="w-12 h-12 flex items-center justify-center bg-slate-100 dark:bg-zinc-800 rounded-full text-[#4B5563] dark:text-zinc-300"
+                  className="w-9 h-9 flex items-center justify-center bg-[#EEF2F6] dark:bg-[#1F1F23] rounded-full text-slate-500 dark:text-zinc-300"
                   aria-label="Cerrar"
                 >
-                  <X size={22} />
+                  <X size={18} />
                 </button>
               </div>
 
-              <form onSubmit={handleUpdate} className="space-y-4">
+              <form onSubmit={handleUpdate} className="space-y-3.5">
                 <div>
-                  <label htmlFor="edit-monto" className="block text-base font-bold text-[#111827] dark:text-white mb-1.5">
+                  <label htmlFor="edit-monto" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
                     Monto ($)
                   </label>
                   <input
@@ -783,12 +772,12 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                     required
                     value={editMonto}
                     onChange={(e) => setEditMonto(e.target.value)}
-                    className={`${inputBase} text-xl font-bold`}
+                    className={`${inputCompact} text-base font-bold tabular-nums`}
                   />
                 </div>
                 <div>
-                  <label htmlFor="edit-desc" className="block text-base font-bold text-[#111827] dark:text-white mb-1.5">
-                    Nota o descripción
+                  <label htmlFor="edit-desc" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+                    Nota
                   </label>
                   <input
                     id="edit-desc"
@@ -796,20 +785,15 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                     value={editDesc}
                     onChange={(e) => setEditDesc(e.target.value)}
                     placeholder="Detalle del movimiento..."
-                    className={inputBase}
+                    className={inputCompact}
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label htmlFor="edit-cat" className="block text-base font-bold text-[#111827] dark:text-white mb-1.5">
+                    <label htmlFor="edit-cat" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
                       Categoría
                     </label>
-                    <select
-                      id="edit-cat"
-                      value={editCat}
-                      onChange={(e) => setEditCat(e.target.value)}
-                      className={inputBase}
-                    >
+                    <select id="edit-cat" value={editCat} onChange={(e) => setEditCat(e.target.value)} className={inputCompact}>
                       {Object.entries(categories).map(([id, name]) => (
                         <option key={id} value={id}>
                           {name}
@@ -818,51 +802,40 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="edit-tipo" className="block text-base font-bold text-[#111827] dark:text-white mb-1.5">
+                    <label htmlFor="edit-tipo" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
                       Tipo
                     </label>
-                    <select
-                      id="edit-tipo"
-                      value={editTipo}
-                      onChange={(e) => setEditTipo(e.target.value)}
-                      className={inputBase}
-                    >
+                    <select id="edit-tipo" value={editTipo} onChange={(e) => setEditTipo(e.target.value)} className={inputCompact}>
                       <option value="ingreso">Venta / Ingreso</option>
                       <option value="gasto_fijo">Gasto fijo</option>
                       <option value="gasto_variable">Gasto del día</option>
-                      <option value="gasto_innecesario">Gasto evitable</option>
+                      <option value="gasto_innecesario">Evitable</option>
                       <option value="inversion">Inversión</option>
                     </select>
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="edit-fecha" className="block text-base font-bold text-[#111827] dark:text-white mb-1.5">
+                  <label htmlFor="edit-fecha" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
                     Fecha
                   </label>
-                  <input
-                    id="edit-fecha"
-                    type="date"
-                    value={editDate}
-                    onChange={(e) => setEditDate(e.target.value)}
-                    className={inputBase}
-                  />
+                  <input id="edit-fecha" type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} className={inputCompact} />
                 </div>
 
-                <div className="pt-3 grid grid-cols-2 gap-3">
+                <div className="pt-2 grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setEditingTx(null)}
                     disabled={isUpdating}
-                    className="min-h-[56px] border-2 border-slate-300 dark:border-white/15 text-[#111827] dark:text-zinc-200 font-bold rounded-2xl text-base active:scale-95 transition"
+                    className="h-11 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-300 font-semibold text-sm active:scale-95 transition"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={isUpdating}
-                    className="min-h-[56px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold rounded-2xl text-base active:scale-95 transition disabled:opacity-50"
+                    className="h-11 rounded-full bg-[#1A73E8] hover:bg-[#1557B0] text-white font-semibold text-sm active:scale-95 transition disabled:opacity-50"
                   >
-                    {isUpdating ? 'Guardando...' : 'Guardar cambios'}
+                    {isUpdating ? 'Guardando...' : 'Guardar'}
                   </button>
                 </div>
               </form>
@@ -871,15 +844,15 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
         )}
       </AnimatePresence>
 
-      {/* Mensaje flotante */}
+      {/* Toast */}
       <AnimatePresence>
         {toastMsg && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
+            exit={{ opacity: 0, y: 16 }}
             role="status"
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-[#111827] text-white font-bold text-base px-6 py-3.5 rounded-full shadow-xl z-[150] whitespace-nowrap"
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-zinc-800 text-white font-semibold text-xs px-4 py-2.5 rounded-full shadow-lg z-[150] whitespace-nowrap"
           >
             {toastMsg}
           </motion.div>

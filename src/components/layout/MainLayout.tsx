@@ -9,7 +9,6 @@ import { ProfileSelector } from './ProfileSelector';
 import { TransactionForm } from '../transactions/TransactionForm';
 import { GlobalTaskTicker } from './GlobalTaskTicker';
 import { GlobalCommandPalette } from './GlobalCommandPalette';
-
 import { DailyClosingModal } from '../dashboard/DailyClosingModal';
 import { auth } from '../../lib/firebase';
 import { signOut } from 'firebase/auth';
@@ -17,8 +16,8 @@ import { useAppStore } from '../../store/useAppStore';
 
 const SHEET_SPRING = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 32
+  stiffness: 420,
+  damping: 36,
 };
 
 export const MainLayout = () => {
@@ -35,23 +34,22 @@ export const MainLayout = () => {
     closeTransactionModal,
   } = useAppStore();
 
-  // Menu lateral (computador): todas las secciones, con nombres cotidianos
   const navItems = [
     { name: 'Inicio', path: '/dashboard', icon: Home },
-    { name: 'Movimientos', path: '/transactions', icon: ScrollText },
-    { name: 'Metas y deudas', path: '/obligations', icon: Target },
+    { name: 'Historial', path: '/transactions', icon: ScrollText },
+    { name: 'Deudas y metas', path: '/obligations', icon: Target },
     { name: 'Inversiones', path: '/investments', icon: TrendingUp },
-    { name: 'Pagos fijos', path: '/recurring', icon: CalendarClock },
+    { name: 'Gastos fijos', path: '/recurring', icon: CalendarClock },
     { name: 'Proyectos', path: '/projects', icon: CheckSquare },
     { name: 'Ajustes', path: '/settings', icon: Settings },
   ];
 
-  // Barra inferior (celular): solo 4 pestañas claras. "short" se usa en ventanas muy angostas.
+  // 4 pestañas limpias para barra flotante One UI 9.5 (adaptable desde 280px)
   const mobileNavItems = [
-    { name: 'Inicio', short: 'Inicio', path: '/dashboard', icon: Home },
-    { name: 'Movimientos', short: 'Historial', path: '/transactions', icon: ScrollText },
-    { name: 'Metas / Deudas', short: 'Metas', path: '/obligations', icon: Target },
-    { name: 'Ajustes', short: 'Ajustes', path: '/settings', icon: Settings },
+    { name: 'Inicio', path: '/dashboard', icon: Home },
+    { name: 'Historial', path: '/transactions', icon: ScrollText },
+    { name: 'Deudas', path: '/obligations', icon: Target },
+    { name: 'Ajustes', path: '/settings', icon: Settings },
   ];
 
   const handleLogout = () => {
@@ -85,113 +83,113 @@ export const MainLayout = () => {
       <GlobalTaskTicker />
       <DailyClosingModal isOpen={showClosingModal} onClose={() => setShowClosingModal(false)} />
 
-      <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0B0D] text-[#111827] dark:text-[#F3F4F6] flex flex-col md:flex-row overflow-x-hidden selection:bg-[#2563EB]/20 selection:text-[#1D4ED8]">
+      <div className="min-h-screen bg-[#F4F6F9] dark:bg-black text-slate-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-x-hidden selection:bg-[#1A73E8]/15 selection:text-[#1A73E8]">
 
-        {/* Menu lateral (solo computador) */}
-        <aside className="hidden md:flex flex-col w-72 bg-white dark:bg-[#111113] p-6 fixed h-full z-10 border-r border-slate-200/70 dark:border-white/[0.08]">
-          <div className="mb-8 flex items-center justify-between px-1">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-[18px] bg-[#2563EB] text-white flex items-center justify-center font-black text-xl">
+        {/* Sidebar Desktop */}
+        <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-[#141416] p-5 fixed h-full z-10 border-r border-slate-200/70 dark:border-white/[0.06]">
+          <div className="mb-6 flex items-center justify-between px-1">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#1A73E8] text-white flex items-center justify-center font-bold text-base shadow-sm">
                 S
               </div>
-              <span className="text-xl font-extrabold tracking-tight text-[#111827] dark:text-white">SofiLu</span>
+              <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">SofiLu</span>
             </div>
             <button
               onClick={toggleDarkMode}
-              className="w-12 h-12 flex items-center justify-center rounded-full bg-slate-100 dark:bg-zinc-800 text-[#4B5563] dark:text-zinc-300 hover:text-[#2563EB] active:scale-95 transition"
-              title={isDarkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              aria-label={isDarkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-600 dark:text-zinc-300 hover:text-[#1A73E8] active:scale-95 transition"
+              title={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
+              aria-label={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
             >
-              {isDarkMode ? <Sun size={22} className="text-amber-400" /> : <Moon size={22} />}
+              {isDarkMode ? <Sun size={17} className="text-amber-400" /> : <Moon size={17} />}
             </button>
           </div>
 
           <button
             onClick={() => openTransactionModal()}
-            className="w-full mb-8 bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center gap-3 min-h-[56px] rounded-[20px] font-bold text-lg active:scale-[0.97] transition"
+            className="w-full mb-6 bg-[#1A73E8] hover:bg-[#1557B0] text-white flex items-center justify-center gap-2 h-11 rounded-full font-semibold text-sm shadow-sm active:scale-[0.98] transition"
           >
-            <Plus size={24} strokeWidth={3} />
-            <span>Nuevo registro</span>
+            <Plus size={18} strokeWidth={2.5} />
+            <span>Nuevo movimiento</span>
           </button>
 
-          <nav className="flex-1 space-y-1.5 overflow-y-auto custom-scrollbar">
+          <nav className="flex-1 space-y-1 overflow-y-auto custom-scrollbar">
             {navItems.map((item) => (
               <NavLink
                 key={item.name}
                 to={item.path}
                 className={({ isActive }) =>
-                  `flex items-center gap-3.5 px-4 min-h-[52px] rounded-[18px] font-semibold text-base transition-colors ${
+                  `flex items-center gap-3 px-3.5 h-11 rounded-full font-medium text-sm transition-colors ${
                     isActive
-                      ? 'bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA]'
-                      : 'text-[#4B5563] dark:text-zinc-400 hover:text-[#111827] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-900'
+                      ? 'bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#60A5FA] font-semibold'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-[#EEF2F6]/70 dark:hover:bg-[#1F1F23]'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <item.icon size={22} strokeWidth={isActive ? 2.5 : 2} />
-                    <span>{item.name}</span>
+                    <item.icon size={18} strokeWidth={isActive ? 2.4 : 1.9} />
+                    <span className="truncate">{item.name}</span>
                   </>
                 )}
               </NavLink>
             ))}
           </nav>
 
-          <div className="mt-auto pt-4 border-t border-slate-200/70 dark:border-white/[0.08] space-y-1">
+          <div className="mt-auto pt-3 border-t border-slate-200/70 dark:border-white/[0.06] space-y-1">
             <button
               onClick={() => setShowClosingModal(true)}
-              className="flex items-center gap-3.5 px-4 min-h-[52px] text-[#4B5563] dark:text-zinc-400 hover:text-[#2563EB] hover:bg-slate-100 dark:hover:bg-zinc-900 rounded-[18px] transition-colors w-full font-semibold text-base"
+              className="flex items-center gap-3 px-3.5 h-10 text-slate-600 dark:text-zinc-400 hover:text-[#1A73E8] hover:bg-[#EEF2F6]/70 dark:hover:bg-[#1F1F23] rounded-full transition-colors w-full font-medium text-sm"
             >
-              <Moon size={22} />
+              <CalendarClock size={18} />
               <span>Cierre del día</span>
             </button>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-3.5 px-4 min-h-[52px] text-[#4B5563] dark:text-zinc-400 hover:text-[#DC2626] hover:bg-red-50 dark:hover:bg-zinc-900 rounded-[18px] transition-colors w-full font-semibold text-base"
+              className="flex items-center gap-3 px-3.5 h-10 text-slate-600 dark:text-zinc-400 hover:text-rose-600 hover:bg-rose-500/10 rounded-full transition-colors w-full font-medium text-sm"
             >
-              <LogOut size={22} />
+              <LogOut size={18} />
               <span>Cerrar sesión</span>
             </button>
           </div>
         </aside>
 
-        {/* Contenido principal */}
-        <main className="flex-1 md:ml-72 pb-28 md:pb-0 w-full min-h-screen flex flex-col min-w-0">
-          <header className="sticky top-0 z-40 bg-[#F6F7F9] dark:bg-[#0B0B0D] px-4 md:px-10 py-3 flex items-center gap-2 border-b border-slate-200/70 dark:border-white/[0.08]">
-            <div className="md:hidden flex items-center gap-2.5 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center font-black text-lg shrink-0">S</div>
-              <span className="font-extrabold tracking-tight text-[#111827] dark:text-white text-lg truncate max-[340px]:hidden">SofiLu</span>
+        {/* Main Content Area */}
+        <main className="flex-1 md:ml-64 pb-24 md:pb-8 w-full min-h-screen flex flex-col min-w-0">
+          <header className="sticky top-0 z-40 bg-[#F4F6F9]/90 dark:bg-black/90 backdrop-blur-md px-4 md:px-8 py-2.5 flex items-center gap-2 border-b border-slate-200/60 dark:border-white/[0.06]">
+            <div className="md:hidden flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#1A73E8] text-white flex items-center justify-center font-bold text-sm shrink-0">S</div>
+              <span className="font-bold tracking-tight text-slate-900 dark:text-white text-[15px] truncate max-[320px]:hidden">SofiLu</span>
             </div>
 
-            <div className="ml-auto flex items-center gap-2 shrink-0">
+            <div className="ml-auto flex items-center gap-1.5 shrink-0">
               <button
                 onClick={toggleDarkMode}
-                className="md:hidden w-12 h-12 flex items-center justify-center text-[#4B5563] dark:text-zinc-300 bg-white dark:bg-[#161618] border border-slate-200/70 dark:border-white/[0.08] rounded-full active:scale-95 transition"
-                title={isDarkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                aria-label={isDarkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                className="md:hidden w-10 h-10 flex items-center justify-center text-slate-600 dark:text-zinc-300 bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full active:scale-95 transition"
+                title={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
+                aria-label={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
               >
-                {isDarkMode ? <Sun size={22} className="text-amber-400" /> : <Moon size={22} />}
+                {isDarkMode ? <Sun size={17} className="text-amber-400" /> : <Moon size={17} />}
               </button>
               <button
                 onClick={() => setShowClosingModal(true)}
-                className="md:hidden w-12 h-12 flex items-center justify-center text-[#2563EB] bg-white dark:bg-[#161618] border border-slate-200/70 dark:border-white/[0.08] rounded-full active:scale-95 transition max-[340px]:hidden"
+                className="md:hidden w-10 h-10 flex items-center justify-center text-[#1A73E8] dark:text-[#60A5FA] bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full active:scale-95 transition max-[320px]:hidden"
                 title="Cierre del día"
                 aria-label="Cierre del día"
               >
-                <CalendarClock size={22} />
+                <CalendarClock size={17} />
               </button>
               <ProfileSelector />
             </div>
           </header>
 
-          <div className="flex-1 p-4 sm:p-6 md:p-10 max-w-6xl mx-auto w-full">
+          <div className="flex-1 px-3.5 py-4 sm:px-6 md:px-8 max-w-5xl mx-auto w-full">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
               >
                 <Outlet />
               </motion.div>
@@ -199,37 +197,45 @@ export const MainLayout = () => {
           </div>
         </main>
 
-        {/* Barra inferior: 4 pestañas, icono + palabra siempre visibles */}
-        <nav
-          className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-white/[0.08] grid grid-cols-4 px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-          aria-label="Navegación principal"
-        >
-          {mobileNavItems.map((item) => (
-            <NavLink
-              key={item.name}
-              to={item.path}
-              className={({ isActive }) =>
-                `min-w-0 min-h-[60px] flex flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center select-none active:scale-95 transition ${
-                  isActive
-                    ? 'text-[#2563EB] dark:text-[#60A5FA] bg-[#2563EB]/10 font-bold'
-                    : 'text-[#4B5563] dark:text-zinc-400 font-semibold'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <item.icon size={26} strokeWidth={isActive ? 2.6 : 2.1} className="shrink-0" />
-                  <span className="text-[13px] max-[340px]:text-[12px] leading-tight w-full">
-                    <span className="max-[300px]:hidden">{item.name}</span>
-                    <span className="hidden max-[300px]:inline">{item.short}</span>
-                  </span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+        {/* Barra inferior flotante One UI 9.5 tipo capsula (adaptable desde 280px) */}
+        <div className="md:hidden fixed bottom-3 left-3 right-3 max-[340px]:left-2 max-[340px]:right-2 z-50 flex justify-center pointer-events-none pb-[env(safe-area-inset-bottom)]">
+          <nav
+            className="pointer-events-auto w-full max-w-md rounded-full backdrop-blur-xl bg-white/85 dark:bg-[#18181B]/85 border border-slate-200/70 dark:border-white/[0.08] shadow-[0_8px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-4 gap-1"
+            aria-label="Navegación principal"
+          >
+            {mobileNavItems.map((item) => (
+              <NavLink
+                key={item.name}
+                to={item.path}
+                className={({ isActive }) =>
+                  `relative min-w-0 h-12 max-[320px]:h-11 rounded-full flex flex-col items-center justify-center gap-0.5 px-1 select-none transition-colors active:scale-95 ${
+                    isActive
+                      ? 'text-[#1A73E8] dark:text-[#60A5FA] font-semibold'
+                      : 'text-slate-500 dark:text-zinc-400 font-medium'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId="oneui-nav-pill"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-[#1A73E8]/12 dark:bg-[#1A73E8]/20"
+                      />
+                    )}
+                    <item.icon size={19} strokeWidth={isActive ? 2.4 : 1.9} className="relative z-10 shrink-0 max-[320px]:w-[17px] max-[320px]:h-[17px]" />
+                    <span className="relative z-10 text-[11px] max-[320px]:text-[10px] leading-none tracking-tight truncate max-w-full">
+                      {item.name}
+                    </span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
 
-        {/* Pantalla de concentracion (temporizador) */}
+        {/* FocusLock Overlay */}
         <AnimatePresence>
           {isPomodoroRunning && (
             <motion.div
@@ -241,7 +247,7 @@ export const MainLayout = () => {
           )}
         </AnimatePresence>
 
-        {/* Asistente de registro (hoja inferior en celular, ventana en computador) */}
+        {/* Single-View Bottom Sheet Modal */}
         <AnimatePresence>
           {isTransactionModalOpen && !isPomodoroRunning && (
             <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -250,7 +256,7 @@ export const MainLayout = () => {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={closeTransactionModal}
-                className="absolute inset-0 bg-black/50"
+                className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
               />
 
               <motion.div
@@ -260,15 +266,18 @@ export const MainLayout = () => {
                 transition={SHEET_SPRING}
                 role="dialog"
                 aria-modal="true"
-                aria-label="Nuevo registro"
-                className="relative w-full max-w-xl bg-white dark:bg-[#161618] sm:rounded-[32px] rounded-t-[32px] shadow-2xl z-10 h-[94dvh] sm:h-auto sm:max-h-[90vh] sm:min-h-[560px] flex flex-col overflow-hidden border border-slate-200/70 dark:border-white/[0.08]"
+                aria-label="Registrar movimiento"
+                className="relative w-full max-w-md bg-white dark:bg-[#141416] sm:rounded-[28px] rounded-t-[28px] shadow-2xl z-10 max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200/70 dark:border-white/[0.08]"
               >
+                {/* Handle */}
+                <div className="w-9 h-1 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0 sm:hidden" />
+
                 <button
                   onClick={closeTransactionModal}
-                  className="absolute top-3 right-3 z-20 w-12 h-12 flex items-center justify-center bg-slate-100 dark:bg-zinc-800 text-[#4B5563] dark:text-zinc-300 rounded-full active:scale-90 transition"
+                  className="absolute top-3.5 right-3.5 z-20 w-9 h-9 flex items-center justify-center bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-full active:scale-90 transition"
                   aria-label="Cerrar"
                 >
-                  <X size={22} />
+                  <X size={18} />
                 </button>
                 <TransactionForm
                   key={transactionPreset?.type ?? 'libre'}

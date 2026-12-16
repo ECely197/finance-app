@@ -58,7 +58,7 @@ export const DashboardView = () => {
   const [selectedEditingSeparado, setSelectedEditingSeparado] = useState<any | null>(null);
 
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
-  const [isAccordionOpen, setIsAccordionOpen] = useState(true);
+  const [isAccordionOpen, setIsAccordionOpen] = useState(false);
   const [liquidatingId, setLiquidatingId] = useState<string | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
 
@@ -337,7 +337,6 @@ export const DashboardView = () => {
 
   const formatCurrency = (val: number) => `${val < 0 ? '-' : ''}$${Math.abs(val).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`;
 
-  // Un pago fijo se considera pagado si hay un gasto fijo con su titulo en el mes actual
   const isExpensePaidThisMonth = (expense: any) =>
     transactions.some(tx =>
       tx.type === 'gasto_fijo' &&
@@ -366,178 +365,208 @@ export const DashboardView = () => {
   const showReceivables = allPendingTransactions.length > 0 || (!sepLoading && pendingSeparados.length > 0);
   const totalGastos = metrics.fixedExp + metrics.varExp + metrics.unnecExp;
 
-  const chartTooltipStyle = { borderRadius: '1rem', border: 'none', backgroundColor: '#111827', color: '#fff', boxShadow: '0 8px 24px rgba(0,0,0,0.25)' };
-  const sectionTitle = 'text-xl font-extrabold text-[#111827] dark:text-white tracking-tight';
-  const sectionHint = 'text-base text-[#4B5563] dark:text-zinc-400 mt-0.5';
+  const chartTooltipStyle = {
+    borderRadius: '0.875rem',
+    border: 'none',
+    backgroundColor: '#141416',
+    color: '#fff',
+    fontSize: '12px',
+    boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
+  };
 
   return (
     <>
-    <div className="w-full pb-8">
+    <div className="w-full pb-6 space-y-4">
 
-      {/* Encabezado */}
-      <div className="pt-1 pb-5">
-        <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400">{currentProfile?.name || 'SofiLu'}</p>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111827] dark:text-white tracking-tight">Tu dinero de un vistazo</h1>
+      {/* Header + Selector de periodo compacto */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            {currentProfile?.name || 'SofiLu'}
+          </span>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            Resumen
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
+          {RANGE_OPTIONS.map(opt => {
+            const isActive = timeRange === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setTimeRange(opt.value)}
+                aria-pressed={isActive}
+                className={`h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition ${
+                  isActive
+                    ? 'bg-[#1A73E8] text-white shadow-xs'
+                    : 'bg-white dark:bg-[#141416] text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-white/[0.06] hover:bg-slate-50 dark:hover:bg-[#1F1F23]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {/* Selector de fechas personalizadas */}
+      {timeRange === 'custom' && (
+        <div className="app-card p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveDateField(activeDateField === 'start' ? null : 'start')}
+              className={`h-12 flex flex-col items-start justify-center px-3.5 rounded-2xl border text-left transition ${
+                activeDateField === 'start'
+                  ? 'border-[#1A73E8] bg-[#1A73E8]/8'
+                  : 'border-slate-200/70 dark:border-white/[0.08] bg-[#EEF2F6]/60 dark:bg-[#1F1F23]'
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Desde</span>
+              <span className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{customStart || 'Elegir'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDateField(activeDateField === 'end' ? null : 'end')}
+              className={`h-12 flex flex-col items-start justify-center px-3.5 rounded-2xl border text-left transition ${
+                activeDateField === 'end'
+                  ? 'border-[#1A73E8] bg-[#1A73E8]/8'
+                  : 'border-slate-200/70 dark:border-white/[0.08] bg-[#EEF2F6]/60 dark:bg-[#1F1F23]'
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Hasta</span>
+              <span className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{customEnd || 'Elegir'}</span>
+            </button>
+          </div>
+          {activeDateField && (
+            <MiniCalendar
+              selectedDate={activeDateField === 'start' ? customStart : customEnd}
+              onSelect={(date) => {
+                if (activeDateField === 'start') setCustomStart(date);
+                else setCustomEnd(date);
+                setActiveDateField(null);
+              }}
+              onClose={() => {
+                if (activeDateField === 'start') setCustomStart('');
+                else setCustomEnd('');
+                setActiveDateField(null);
+              }}
+            />
+          )}
+        </div>
+      )}
+
       {loading || obsLoading ? (
-        <div className="flex justify-center items-center h-64 w-full" role="status" aria-live="polite">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-slate-200 border-t-[#2563EB] rounded-full animate-spin" />
-            <p className="text-base font-semibold text-[#4B5563]">Cargando tu información...</p>
+        <div className="flex justify-center items-center h-52 w-full" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-8 h-8 border-[3px] border-slate-200 dark:border-zinc-800 border-t-[#1A73E8] rounded-full animate-spin" />
+            <p className="text-sm font-medium text-slate-500 dark:text-zinc-400">Actualizando balance...</p>
           </div>
         </div>
       ) : (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="w-full space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start"
+          transition={{ duration: 0.2 }}
+          className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
         >
-          {/* ───────────── COLUMNA PRINCIPAL ───────────── */}
-          <div className="space-y-6 min-w-0">
+          {/* ───────────── COLUMNA PRINCIPAL (BENTO IZQUIERDA) ───────────── */}
+          <div className="lg:col-span-7 space-y-4 min-w-0">
 
-            {/* Selector de periodo (siempre visible, sin menus escondidos) */}
-            <div>
-              <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400 mb-2">Ver el dinero de:</p>
-              <div className="flex flex-wrap gap-2">
-                {RANGE_OPTIONS.map(opt => {
-                  const isActive = timeRange === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setTimeRange(opt.value)}
-                      aria-pressed={isActive}
-                      className={`min-h-[48px] px-4 rounded-full border-2 text-base font-semibold active:scale-95 transition ${
-                        isActive
-                          ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#161618] text-[#111827] dark:text-zinc-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+            {/* 1. Tarjeta Wallet: Saldo Disponible + Acciones Rapidas (3 pildoras) */}
+            <section className="app-card p-5" aria-labelledby="saldo-titulo">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p id="saldo-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Saldo disponible
+                  </p>
+                  <p className={`mt-1 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums truncate ${
+                    metrics.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                  }`}>
+                    {formatCurrency(metrics.balance)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0 text-right">
+                  <div>
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-zinc-400">Ingresos</span>
+                    <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      +{formatCurrency(metrics.income)}
+                    </span>
+                  </div>
+                  <div className="w-px h-7 bg-slate-200 dark:bg-white/10" />
+                  <div>
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-zinc-400">Gastos</span>
+                    <span className="text-sm font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                      -{formatCurrency(totalGastos)}
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              {timeRange === 'custom' && (
-                <div className="app-card mt-3 p-4 space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setActiveDateField(activeDateField === 'start' ? null : 'start')}
-                      className={`min-h-[60px] flex flex-col items-start justify-center px-4 rounded-2xl border-2 text-left ${
-                        activeDateField === 'start' ? 'border-[#2563EB] bg-[#2563EB]/10' : 'border-slate-200 dark:border-white/10'
-                      }`}
-                    >
-                      <span className="text-sm font-semibold text-[#4B5563] dark:text-zinc-400">Desde</span>
-                      <span className="text-base font-bold text-[#111827] dark:text-white">{customStart || 'Elegir'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveDateField(activeDateField === 'end' ? null : 'end')}
-                      className={`min-h-[60px] flex flex-col items-start justify-center px-4 rounded-2xl border-2 text-left ${
-                        activeDateField === 'end' ? 'border-[#2563EB] bg-[#2563EB]/10' : 'border-slate-200 dark:border-white/10'
-                      }`}
-                    >
-                      <span className="text-sm font-semibold text-[#4B5563] dark:text-zinc-400">Hasta</span>
-                      <span className="text-base font-bold text-[#111827] dark:text-white">{customEnd || 'Elegir'}</span>
-                    </button>
-                  </div>
-                  {activeDateField && (
-                    <MiniCalendar
-                      selectedDate={activeDateField === 'start' ? customStart : customEnd}
-                      onSelect={(date) => {
-                        if (activeDateField === 'start') setCustomStart(date);
-                        else setCustomEnd(date);
-                        setActiveDateField(null);
-                      }}
-                      onClose={() => {
-                        if (activeDateField === 'start') setCustomStart('');
-                        else setCustomEnd('');
-                        setActiveDateField(null);
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* 1. Saldo disponible + botones rapidos */}
-            <section className="app-card p-5 sm:p-7" aria-labelledby="saldo-titulo">
-              <p id="saldo-titulo" className="text-lg font-semibold text-[#4B5563] dark:text-zinc-400">Dinero disponible hoy</p>
-              <p className={`mt-1 text-5xl max-[360px]:text-4xl font-extrabold tracking-tight break-words ${metrics.balance < 0 ? 'text-[#DC2626]' : 'text-[#111827] dark:text-white'}`}>
-                {formatCurrency(metrics.balance)}
-              </p>
-
-              <div className="mt-4 flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-1 min-[400px]:gap-3 rounded-2xl bg-[#F6F7F9] dark:bg-zinc-900 px-4 py-3">
-                <span className="text-base text-[#4B5563] dark:text-zinc-300">Disponible después de gastos fijos</span>
-                <span className={`text-xl font-bold ${metrics.projectedBalance < 0 ? 'text-[#DC2626]' : 'text-[#111827] dark:text-white'}`}>
+              {/* Linea compacta: Saldo Libre Proyectado */}
+              <div className="mt-3.5 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#EEF2F6] dark:bg-[#1F1F23]">
+                <span className="text-xs font-medium text-slate-600 dark:text-zinc-300">
+                  Libre proyectado (después de fijos)
+                </span>
+                <span className={`text-sm font-bold tabular-nums shrink-0 ${
+                  metrics.projectedBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                }`}>
                   {formatCurrency(metrics.projectedBalance)}
                 </span>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-base">
-                <div>
-                  <dt className="text-[#4B5563] dark:text-zinc-400">Entró</dt>
-                  <dd className="text-lg font-bold text-[#059669] dark:text-emerald-400">+{formatCurrency(metrics.income)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[#4B5563] dark:text-zinc-400">Gastos</dt>
-                  <dd className="text-lg font-bold text-[#DC2626] dark:text-red-400">-{formatCurrency(totalGastos)}</dd>
-                </div>
-                {metrics.investmentsTotal > 0 && (
-                  <div className="col-span-2">
-                    <dt className="text-[#4B5563] dark:text-zinc-400">Invertido</dt>
-                    <dd className="text-lg font-bold text-[#2563EB] dark:text-blue-400">-{formatCurrency(metrics.investmentsTotal)}</dd>
-                  </div>
-                )}
-              </dl>
-
-              <div className="mt-6 grid grid-cols-2 gap-3">
+              {/* Barra de Acciones Rapidas: 3 pildoras estilizadas */}
+              <div className="mt-4 grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => openTransactionModal({ type: 'ingreso' })}
-                  className="min-h-[64px] px-2 rounded-[20px] bg-[#059669] hover:bg-[#047857] text-white font-bold text-lg leading-tight text-center flex items-center justify-center gap-2 active:scale-[0.97] transition"
+                  className="h-11 px-2.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-[0.97] transition"
                 >
-                  <Plus size={24} strokeWidth={3} className="shrink-0" />
-                  <span>Registrar Venta</span>
+                  <Plus size={16} strokeWidth={2.5} className="shrink-0" />
+                  <span className="truncate">Venta</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openTransactionModal({ type: 'gasto_variable' })}
-                  className="min-h-[64px] px-2 rounded-[20px] bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-lg leading-tight text-center flex items-center justify-center gap-2 active:scale-[0.97] transition"
+                  className="h-11 px-2.5 rounded-full bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-[0.97] transition"
                 >
-                  <Minus size={24} strokeWidth={3} className="shrink-0" />
-                  <span>Registrar Gasto</span>
+                  <Minus size={16} strokeWidth={2.5} className="shrink-0" />
+                  <span className="truncate">Gasto</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openTransactionModal({ type: 'inversion' })}
-                  className="col-span-2 min-h-[56px] px-4 rounded-[20px] border-2 border-[#2563EB] text-[#2563EB] dark:text-blue-400 font-bold text-lg flex items-center justify-center gap-2 active:scale-[0.97] transition"
+                  className="h-11 px-2.5 rounded-full bg-[#1A73E8]/10 hover:bg-[#1A73E8]/15 text-[#1A73E8] dark:text-[#60A5FA] font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-[0.97] transition"
                 >
-                  <TrendingUp size={22} strokeWidth={2.6} className="shrink-0" />
-                  <span>Registrar Inversión</span>
+                  <TrendingUp size={16} strokeWidth={2.4} className="shrink-0" />
+                  <span className="truncate">Inversión</span>
                 </button>
               </div>
             </section>
 
-            {/* 2. Dinero por recibir */}
+            {/* 2. Dinero en Transito y Apartados */}
             {showReceivables && (
-              <section className="app-card p-5 sm:p-6" aria-labelledby="por-recibir-titulo">
-                <h2 id="por-recibir-titulo" className={sectionTitle}>Dinero por recibir</h2>
-                <p className="mt-2 text-4xl max-[360px]:text-3xl font-extrabold tracking-tight text-[#111827] dark:text-white break-words">
-                  {formatCurrency(totalPorRecibir)}
-                </p>
-                <p className={sectionHint}>
-                  {totalTransitAmount > 0 && <>En pagos de Addi, Sistecrédito o tarjeta: {formatCurrency(totalTransitAmount)}. </>}
-                  {totalApartadosFalta > 0 && <>Falta por cobrar de apartados: {formatCurrency(totalApartadosFalta)}.</>}
-                </p>
+              <section className="app-card p-5 space-y-4" aria-labelledby="por-recibir-titulo">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <h2 id="por-recibir-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Dinero en tránsito y apartados
+                    </h2>
+                    <p className="text-xl font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                      {formatCurrency(totalPorRecibir)}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 tabular-nums">
+                    {allPendingTransactions.length + pendingSeparados.length} pendiente{allPendingTransactions.length + pendingSeparados.length === 1 ? '' : 's'}
+                  </span>
+                </div>
 
                 {/* Pagos pendientes de pasarelas */}
                 {allPendingTransactions.length > 0 && (
-                  <ul className="mt-5 space-y-3">
+                  <ul className="space-y-2">
                     {allPendingTransactions.map((tx: any) => {
                       let estDateStr: string | null = null;
                       if (tx.estimatedDisbursementDate) {
@@ -545,7 +574,7 @@ export const DashboardView = () => {
                           ? tx.estimatedDisbursementDate.toDate()
                           : new Date(tx.estimatedDisbursementDate.seconds ? tx.estimatedDisbursementDate.seconds * 1000 : tx.estimatedDisbursementDate);
                         if (!isNaN(d.getTime())) {
-                          estDateStr = d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' });
+                          estDateStr = d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' });
                         }
                       }
 
@@ -553,40 +582,47 @@ export const DashboardView = () => {
                       const methodLabel =
                         method === 'addi' ? 'Addi' :
                         method === 'sistecredito' ? 'Sistecrédito' :
-                        method === 'tarjeta' ? 'Tarjeta' : 'Pasarela de pago';
+                        method === 'tarjeta' ? 'Tarjeta' : 'Pasarela';
 
                       const isLiquidating = liquidatingId === tx.id;
                       const netValue = tx.netAmount ?? tx.amount ?? 0;
 
                       return (
-                        <li key={tx.id} className="rounded-[22px] border border-slate-200 dark:border-white/10 bg-[#F6F7F9] dark:bg-zinc-900 p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-lg font-bold text-[#111827] dark:text-white">{methodLabel}</p>
-                              <p className="text-base text-[#4B5563] dark:text-zinc-400 truncate">
-                                {tx.description || `Venta del ${formatToColombiaDate(tx.date)}`}
-                              </p>
+                        <li key={tx.id} className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[#1F1F23] px-3.5 py-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-[#1A73E8] dark:text-[#60A5FA]">{methodLabel}</span>
                               {estDateStr && (
-                                <p className="text-base text-[#4B5563] dark:text-zinc-400">Llega aprox. el {estDateStr}</p>
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                                  · Est. {estDateStr}
+                                </span>
                               )}
                             </div>
-                            <p className="text-xl font-extrabold text-[#059669] dark:text-emerald-400 whitespace-nowrap">+{formatCurrency(netValue)}</p>
+                            <p className="text-sm font-medium text-slate-800 dark:text-zinc-200 truncate">
+                              {tx.description || `Venta ${formatToColombiaDate(tx.date)}`}
+                            </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => handleMarcarComoRecibido(tx, e)}
-                            disabled={isLiquidating}
-                            className="mt-3 w-full min-h-[56px] rounded-[18px] bg-[#059669] hover:bg-[#047857] disabled:bg-slate-300 text-white font-bold text-lg flex items-center justify-center gap-2 active:scale-[0.98] transition"
-                          >
-                            {isLiquidating ? (
-                              <span className="w-6 h-6 border-[3px] border-white/40 border-t-white rounded-full animate-spin" />
-                            ) : (
-                              <>
-                                <Check size={24} strokeWidth={3} />
-                                Ya me pagaron ✓
-                              </>
-                            )}
-                          </button>
+
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                              +{formatCurrency(netValue)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleMarcarComoRecibido(tx, e)}
+                              disabled={isLiquidating}
+                              className="h-9 px-3 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1 active:scale-95 transition"
+                            >
+                              {isLiquidating ? (
+                                <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                              ) : (
+                                <>
+                                  <Check size={14} strokeWidth={2.8} />
+                                  <span>Recibido</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         </li>
                       );
                     })}
@@ -595,97 +631,87 @@ export const DashboardView = () => {
 
                 {/* Apartados pendientes */}
                 {!sepLoading && pendingSeparados.length > 0 && (
-                  <div className="mt-6">
-                    <h3 className="text-lg font-bold text-[#111827] dark:text-white flex items-center gap-2">
-                      <Package size={22} className="text-[#059669]" />
-                      Apartados de clientes
-                    </h3>
-                    <ul className="mt-3 space-y-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      <Package size={14} className="text-emerald-600 dark:text-emerald-400" />
+                      <span>Apartados</span>
+                    </div>
+                    <ul className="space-y-2">
                       {pendingSeparados.map(sep => {
                         const falta = sep.valorTotal - sep.totalAbonado;
                         const progress = Math.min(100, Math.max(0, (sep.totalAbonado / sep.valorTotal) * 100));
 
                         return (
-                          <li key={sep.id} className="rounded-[22px] border border-slate-200 dark:border-white/10 bg-[#F6F7F9] dark:bg-zinc-900 p-4">
-                            <div className="flex items-start gap-3">
+                          <li key={sep.id} className="rounded-2xl bg-[#EEF2F6]/80 dark:bg-[#1F1F23] p-3.5 space-y-2.5">
+                            <div className="flex items-center gap-3">
                               {sep.fotoUrl ? (
-                                <img src={sep.fotoUrl} alt={sep.cliente} className="w-16 h-16 rounded-2xl object-cover shrink-0 border border-slate-200" />
+                                <img src={sep.fotoUrl} alt={sep.cliente} className="w-10 h-10 rounded-xl object-cover shrink-0" />
                               ) : (
-                                <div className="w-16 h-16 rounded-2xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-400 shrink-0">
-                                  <Package size={26} />
+                                <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#141416] flex items-center justify-center text-slate-400 shrink-0">
+                                  <Package size={18} />
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
-                                <p className="text-lg font-bold text-[#111827] dark:text-white truncate">{sep.cliente}</p>
-                                <p className="text-base text-[#4B5563] dark:text-zinc-400">Total: {formatCurrency(sep.valorTotal)}</p>
+                                <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{sep.cliente}</p>
+                                <p className="text-xs text-slate-500 dark:text-zinc-400 tabular-nums">
+                                  Abonado {formatCurrency(sep.totalAbonado)} · Falta <b className="text-slate-700 dark:text-zinc-200">{formatCurrency(falta)}</b>
+                                </p>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => setSelectedEditingSeparado(sep)}
-                                className="w-12 h-12 flex items-center justify-center rounded-full text-[#4B5563] dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 shrink-0 active:scale-90 transition"
+                                className="w-9 h-9 flex items-center justify-center rounded-full text-slate-500 hover:text-[#1A73E8] hover:bg-white dark:hover:bg-[#141416] shrink-0 active:scale-90 transition"
                                 aria-label={`Editar apartado de ${sep.cliente}`}
                               >
-                                <Edit2 size={20} />
+                                <Edit2 size={15} />
                               </button>
                             </div>
 
-                            <div className="mt-3">
-                              <div className="flex justify-between gap-2 text-base font-semibold mb-1.5">
-                                <span className="text-[#059669] dark:text-emerald-400">Pagó {formatCurrency(sep.totalAbonado)}</span>
-                                <span className="text-[#4B5563] dark:text-zinc-400">Falta {formatCurrency(falta)}</span>
-                              </div>
-                              <div className="w-full bg-slate-200 dark:bg-zinc-700 rounded-full h-3 overflow-hidden">
-                                <div className="h-full rounded-full bg-[#059669]" style={{ width: `${progress}%` }} />
-                              </div>
+                            <div className="w-full bg-slate-200/80 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+                              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${progress}%` }} />
                             </div>
 
-                            <div className="mt-3">
-                              {abonoModalId === sep.id ? (
-                                <div className="space-y-3">
-                                  <div className="relative">
-                                    <span className="absolute inset-y-0 left-4 flex items-center text-lg font-bold text-[#059669]">
-                                      <DollarSign size={20} />
-                                    </span>
-                                    <input
-                                      type="number"
-                                      inputMode="numeric"
-                                      autoFocus
-                                      value={abonoMonto}
-                                      onChange={e => setAbonoMonto(e.target.value)}
-                                      placeholder="¿Cuánto abonó?"
-                                      aria-label="Monto del abono"
-                                      className="w-full min-h-[56px] pl-11 pr-4 text-lg font-bold bg-white dark:bg-[#161618] text-[#111827] dark:text-white border border-slate-300 dark:border-white/15 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#059669]/40"
-                                    />
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-3">
-                                    <button
-                                      type="button"
-                                      onClick={() => { setAbonoModalId(null); setAbonoMonto(''); }}
-                                      className="min-h-[52px] rounded-2xl border-2 border-slate-300 dark:border-white/15 text-base font-semibold text-[#111827] dark:text-zinc-200 active:scale-95 transition"
-                                    >
-                                      Cancelar
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAbonoSubmit(sep)}
-                                      disabled={isAbonando || !abonoMonto}
-                                      className="min-h-[52px] rounded-2xl bg-[#059669] text-white text-base font-bold disabled:opacity-50 active:scale-95 transition"
-                                    >
-                                      {isAbonando ? 'Guardando...' : 'Guardar abono'}
-                                    </button>
-                                  </div>
+                            {abonoModalId === sep.id ? (
+                              <div className="flex items-center gap-2 pt-0.5">
+                                <div className="relative flex-1">
+                                  <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600" />
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    autoFocus
+                                    value={abonoMonto}
+                                    onChange={e => setAbonoMonto(e.target.value)}
+                                    placeholder="Monto abono"
+                                    className="w-full h-10 pl-8 pr-3 text-sm font-semibold tabular-nums bg-white dark:bg-[#141416] text-slate-900 dark:text-white rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/30"
+                                  />
                                 </div>
-                              ) : (
                                 <button
                                   type="button"
-                                  onClick={() => setAbonoModalId(sep.id)}
-                                  className="w-full min-h-[52px] rounded-2xl border-2 border-[#059669] text-[#059669] dark:text-emerald-400 font-bold text-base flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                                  onClick={() => handleAbonoSubmit(sep)}
+                                  disabled={isAbonando || !abonoMonto}
+                                  className="h-10 px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
                                 >
-                                  <Plus size={20} strokeWidth={3} />
-                                  Añadir abono
+                                  {isAbonando ? '...' : 'Abonar'}
                                 </button>
-                              )}
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={() => { setAbonoModalId(null); setAbonoMonto(''); }}
+                                  className="w-10 h-10 flex items-center justify-center rounded-xl bg-white dark:bg-[#141416] text-slate-500"
+                                  aria-label="Cancelar"
+                                >
+                                  <X size={16} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setAbonoModalId(sep.id)}
+                                className="w-full h-9 rounded-xl bg-white dark:bg-[#141416] text-emerald-600 dark:text-emerald-400 font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 active:scale-[0.98] transition"
+                              >
+                                <Plus size={14} strokeWidth={2.5} />
+                                Añadir abono
+                              </button>
+                            )}
                           </li>
                         );
                       })}
@@ -695,34 +721,106 @@ export const DashboardView = () => {
               </section>
             )}
 
-            {/* 3. Pagos fijos del mes (acordeon) */}
+            {/* 3. Evolucion Diaria (Area Chart) */}
+            <section className="app-card p-5" aria-labelledby="grafico-evolucion">
+              <div className="flex items-baseline justify-between gap-2 mb-3">
+                <div>
+                  <h2 id="grafico-evolucion" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Flujo diario
+                  </h2>
+                  <p className="text-sm font-medium text-slate-600 dark:text-zinc-400">Toca un día para ver detalle</p>
+                </div>
+              </div>
+              <div className="h-[200px] w-full cursor-pointer -ml-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={dailyEvolutionData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }} onClick={handleBarClick}>
+                    <defs>
+                      <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#1A73E8" stopOpacity={0.22} />
+                        <stop offset="95%" stopColor="#1A73E8" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} dy={6} minTickGap={24} />
+                    <YAxis axisLine={false} tickLine={false} width={40} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} tickFormatter={(val) => Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(0)}k` : val} />
+                    <RechartsTooltip
+                      cursor={{ stroke: 'rgba(26, 115, 232, 0.25)', strokeWidth: 2, strokeDasharray: '4 4' }}
+                      contentStyle={chartTooltipStyle}
+                      formatter={(value: any) => [formatCurrency(Number(value)), 'Neto']}
+                      labelStyle={{ fontWeight: 600, color: '#93c5fd', marginBottom: '2px' }}
+                    />
+                    <Area type="monotone" dataKey="Balance" stroke="#1A73E8" strokeWidth={2.5} fillOpacity={1} fill="url(#colorBalance)" isAnimationActive animationDuration={700} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            {/* 4. Mejores dias de venta */}
+            <section className="app-card p-5" aria-labelledby="grafico-dias">
+              <h2 id="grafico-dias" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-3">
+                Ventas por día de la semana
+              </h2>
+              <div className="h-[190px] w-full -ml-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weekdaysChart} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} dy={6} tickFormatter={(v: string) => v.slice(0, 3)} />
+                    <YAxis axisLine={false} tickLine={false} width={40} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} tickFormatter={(val) => val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val} />
+                    <RechartsTooltip
+                      cursor={{ fill: 'rgba(5, 150, 105, 0.06)' }}
+                      contentStyle={chartTooltipStyle}
+                      formatter={(value: any) => formatCurrency(Number(value))}
+                      labelStyle={{ fontWeight: 600, color: '#6ee7b7', marginBottom: '2px' }}
+                    />
+                    <Bar dataKey="Income" name="Ventas" radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive animationDuration={700}>
+                      {weekdaysChart.map((entry, index) => {
+                        const maxIncome = Math.max(...weekdaysChart.map(d => d.Income));
+                        const isBest = entry.Income === maxIncome && entry.Income > 0;
+                        return <Cell key={`cell-${index}`} fill="#059669" fillOpacity={isBest ? 1 : 0.45} />;
+                      })}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+
+          {/* ───────────── COLUMNA LATERAL (BENTO DERECHA) ───────────── */}
+          <div className="lg:col-span-5 space-y-4 min-w-0">
+
+            {/* 5. Gastos Fijos del Mes (Acordeon compacto) */}
             <section className="app-card overflow-hidden" aria-labelledby="pagos-fijos-titulo">
               <button
                 type="button"
                 onClick={() => setIsAccordionOpen(!isAccordionOpen)}
                 aria-expanded={isAccordionOpen}
-                className="w-full text-left p-5 sm:p-6 active:bg-slate-50 dark:active:bg-zinc-900 transition"
+                className="w-full text-left p-5 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <h2 id="pagos-fijos-titulo" className={sectionTitle}>Pagos fijos del mes</h2>
-                  <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-[#4B5563] dark:text-zinc-300 shrink-0">
-                    {isAccordionOpen ? <ChevronUp size={24} strokeWidth={2.6} /> : <ChevronDown size={24} strokeWidth={2.6} />}
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 id="pagos-fijos-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Gastos fijos del mes
+                    </h2>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                        {formatCurrency(metrics.fixedPaidMonth)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 tabular-nums">
+                        / {formatCurrency(metrics.fixedBudget)} ({paidFixedCount}/{recurringExpenses.length})
+                      </span>
+                    </div>
+                  </div>
+                  <span className="w-9 h-9 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] flex items-center justify-center text-slate-500 dark:text-zinc-400 shrink-0">
+                    {isAccordionOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </span>
                 </div>
-                <p className="mt-1 text-lg font-semibold text-[#111827] dark:text-white">
-                  {recurringExpenses.length === 0
-                    ? 'No tienes pagos fijos configurados'
-                    : `${paidFixedCount} de ${recurringExpenses.length} pagados`}
-                </p>
-                {metrics.fixedUnpaidMonth > 0 && (
-                  <p className="text-base text-[#DC2626] dark:text-red-400 font-semibold">Faltan por pagar: {formatCurrency(metrics.fixedUnpaidMonth)}</p>
-                )}
-                <div className="mt-3 w-full bg-slate-200 dark:bg-zinc-700 rounded-full h-3 overflow-hidden">
+
+                <div className="mt-3 w-full bg-[#EEF2F6] dark:bg-[#1F1F23] rounded-full h-2 overflow-hidden">
                   <motion.div
-                    className="h-full rounded-full bg-[#2563EB]"
+                    className="h-full rounded-full bg-[#1A73E8]"
                     initial={{ width: 0 }}
                     animate={{ width: `${recurringExpenses.length > 0 ? (paidFixedCount / recurringExpenses.length) * 100 : 0}%` }}
-                    transition={{ duration: 0.6, ease: 'easeOut' }}
+                    transition={{ duration: 0.5, ease: 'easeOut' }}
                   />
                 </div>
               </button>
@@ -733,51 +831,53 @@ export const DashboardView = () => {
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.25 }}
+                    transition={{ duration: 0.22 }}
                     className="overflow-hidden"
                   >
-                    <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-1 border-t border-slate-100 dark:border-white/[0.08]">
+                    <div className="px-5 pb-4 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                       {recurringExpenses.length === 0 ? (
-                        <p className="py-4 text-base text-[#4B5563] dark:text-zinc-400">Cuando agregues pagos fijos (arriendo, servicios, cuotas) aparecerán aquí para marcarlos como pagados.</p>
+                        <p className="py-3 text-sm text-slate-500 dark:text-zinc-400">No hay gastos fijos configurados.</p>
                       ) : (
-                        <ul className="divide-y divide-slate-100 dark:divide-white/[0.08]">
+                        <ul className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                           {recurringExpenses.map(expense => {
                             const isPaid = isExpensePaidThisMonth(expense);
                             const isPaying = payingId === expense.id;
                             return (
-                              <li key={expense.id} className="py-3.5 flex items-center gap-4">
+                              <li key={expense.id} className="py-2.5 flex items-center gap-3">
                                 <button
                                   type="button"
                                   onClick={() => handlePayExpense(expense)}
                                   disabled={isPaid || Boolean(payingId)}
                                   aria-pressed={isPaid}
-                                  aria-label={isPaid ? `${expense.titulo} ya está pagado` : `Marcar ${expense.titulo} como pagado`}
-                                  className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center shrink-0 active:scale-90 transition ${
+                                  aria-label={isPaid ? `${expense.titulo} pagado` : `Pagar ${expense.titulo}`}
+                                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 active:scale-90 transition ${
                                     isPaid
-                                      ? 'bg-[#059669] border-[#059669] text-white'
-                                      : 'bg-white dark:bg-[#161618] border-slate-300 dark:border-white/25 text-transparent hover:border-[#059669]'
+                                      ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                                      : 'bg-[#EEF2F6] dark:bg-[#1F1F23] border-transparent text-transparent hover:border-[#1A73E8]'
                                   }`}
                                 >
                                   {isPaying ? (
-                                    <span className="w-6 h-6 border-[3px] border-[#2563EB] border-t-transparent rounded-full animate-spin" />
+                                    <span className="w-4 h-4 border-2 border-[#1A73E8] border-t-transparent rounded-full animate-spin" />
                                   ) : (
-                                    <CheckCircle2 size={30} strokeWidth={2.6} className={isPaid ? 'text-white' : 'text-transparent'} />
+                                    <CheckCircle2 size={18} strokeWidth={2.4} className={isPaid ? '' : 'opacity-0'} />
                                   )}
                                 </button>
 
                                 <div className="min-w-0 flex-1">
-                                  <p className={`text-lg font-bold leading-tight ${isPaid ? 'text-[#4B5563] dark:text-zinc-500 line-through' : 'text-[#111827] dark:text-white'}`}>
+                                  <p className={`text-sm font-semibold truncate ${isPaid ? 'text-slate-400 dark:text-zinc-500 line-through' : 'text-slate-900 dark:text-white'}`}>
                                     {expense.titulo}
                                   </p>
-                                  <p className="text-base text-[#4B5563] dark:text-zinc-400">
-                                    {isPaid ? 'Pagado este mes' : !expense.isRecurring && expense.totalInstallments
-                                      ? `Cuota ${Math.min(expense.totalInstallments, (expense.paidInstallments || 0) + 1)} de ${expense.totalInstallments}`
-                                      : expense.isRecurring ? 'Se repite cada mes' : 'Deuda'}
+                                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                                    {isPaid
+                                      ? 'Pagado'
+                                      : !expense.isRecurring && expense.totalInstallments
+                                      ? `Cuota ${Math.min(expense.totalInstallments, (expense.paidInstallments || 0) + 1)}/${expense.totalInstallments}`
+                                      : expense.isRecurring ? 'Mensual' : 'Deuda'}
                                   </p>
                                 </div>
-                                <p className={`text-lg font-bold whitespace-nowrap ${isPaid ? 'text-[#4B5563] dark:text-zinc-500' : 'text-[#DC2626] dark:text-red-400'}`}>
+                                <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${isPaid ? 'text-slate-400 dark:text-zinc-500' : 'text-slate-900 dark:text-white'}`}>
                                   {formatCurrency(expense.monto)}
-                                </p>
+                                </span>
                               </li>
                             );
                           })}
@@ -787,95 +887,36 @@ export const DashboardView = () => {
                       <button
                         type="button"
                         onClick={() => navigate('/recurring')}
-                        className="mt-2 w-full min-h-[52px] rounded-2xl border border-slate-300 dark:border-white/15 text-base font-semibold text-[#2563EB] dark:text-blue-400 active:scale-[0.98] transition"
+                        className="mt-2 w-full h-10 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] text-xs font-semibold text-[#1A73E8] dark:text-[#60A5FA] hover:opacity-90 active:scale-[0.98] transition"
                       >
-                        Administrar pagos fijos
+                        Gestionar gastos fijos
                       </button>
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
             </section>
-          </div>
 
-          {/* ───────────── COLUMNA DE GRAFICOS Y METAS ───────────── */}
-          <div className="space-y-6 min-w-0">
-
-            {/* 4a. Como cambia tu dinero */}
-            <section className="app-card p-5 sm:p-6" aria-labelledby="grafico-evolucion">
-              <h2 id="grafico-evolucion" className={sectionTitle}>Cómo ha ido tu dinero</h2>
-              <p className={sectionHint}>Toca un día para ver sus movimientos.</p>
-              <div className="h-[230px] w-full mt-4 cursor-pointer -ml-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={dailyEvolutionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onClick={handleBarClick}>
-                    <defs>
-                      <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.25} />
-                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.25)" />
-                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#4B5563', fontSize: 12, fontWeight: 600 }} dy={8} minTickGap={24} />
-                    <YAxis axisLine={false} tickLine={false} width={44} tick={{ fill: '#4B5563', fontSize: 12, fontWeight: 600 }} tickFormatter={(val) => Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(0)}k` : val} />
-                    <RechartsTooltip
-                      cursor={{ stroke: 'rgba(37, 99, 235, 0.3)', strokeWidth: 2, strokeDasharray: '4 4' }}
-                      contentStyle={chartTooltipStyle}
-                      formatter={(value: any) => [formatCurrency(Number(value)), 'Balance del día']}
-                      labelStyle={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '4px' }}
-                    />
-                    <Area type="monotone" dataKey="Balance" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" isAnimationActive animationDuration={900} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-
-            {/* 4b. Que dias vendes mas */}
-            <section className="app-card p-5 sm:p-6" aria-labelledby="grafico-dias">
-              <h2 id="grafico-dias" className={sectionTitle}>¿Qué días vendes más?</h2>
-              <p className={sectionHint}>Ventas según el día de la semana.</p>
-              <div className="h-[230px] w-full mt-4 -ml-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={weekdaysChart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.25)" />
-                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#4B5563', fontSize: 12, fontWeight: 600 }} dy={8} tickFormatter={(v: string) => v.slice(0, 3)} />
-                    <YAxis axisLine={false} tickLine={false} width={44} tick={{ fill: '#4B5563', fontSize: 12, fontWeight: 600 }} tickFormatter={(val) => val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val} />
-                    <RechartsTooltip
-                      cursor={{ fill: 'rgba(5, 150, 105, 0.08)' }}
-                      contentStyle={chartTooltipStyle}
-                      formatter={(value: any) => formatCurrency(Number(value))}
-                      labelStyle={{ fontWeight: 'bold', color: '#6ee7b7', marginBottom: '4px' }}
-                    />
-                    <Bar dataKey="Income" name="Ventas" radius={[8, 8, 0, 0]} maxBarSize={36} isAnimationActive animationDuration={800}>
-                      {weekdaysChart.map((entry, index) => {
-                        const maxIncome = Math.max(...weekdaysChart.map(d => d.Income));
-                        const isBest = entry.Income === maxIncome && entry.Income > 0;
-                        return <Cell key={`cell-${index}`} fill="#059669" fillOpacity={isBest ? 1 : 0.55} />;
-                      })}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-
-            {/* 4c. De donde viene tu dinero */}
-            <section className="app-card p-5 sm:p-6" aria-labelledby="grafico-categorias">
-              <h2 id="grafico-categorias" className={sectionTitle}>¿De dónde viene tu dinero?</h2>
-              <p className={sectionHint}>Las categorías donde más vendes.</p>
-              <div className="h-[300px] w-full mt-4 relative">
+            {/* 6. Top Categorias (Pie) */}
+            <section className="app-card p-5" aria-labelledby="grafico-categorias">
+              <h2 id="grafico-categorias" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">
+                Ingresos por categoría
+              </h2>
+              <div className="h-[240px] w-full relative">
                 {pieData.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
                         data={pieData}
                         cx="50%"
-                        cy="42%"
-                        innerRadius={55}
-                        outerRadius={80}
+                        cy="44%"
+                        innerRadius={50}
+                        outerRadius={72}
                         paddingAngle={4}
                         dataKey="value"
                         stroke="none"
                         isAnimationActive
-                        animationDuration={800}
+                        animationDuration={700}
                       >
                         {pieData.map((_entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -888,43 +929,54 @@ export const DashboardView = () => {
                           return [`${formatCurrency(Number(value))} (${percentage}%)`];
                         }}
                         contentStyle={chartTooltipStyle}
-                        itemStyle={{ fontWeight: 'bold', color: '#fff' }}
+                        itemStyle={{ fontWeight: 600, color: '#fff' }}
                       />
                       <Legend
                         verticalAlign="bottom"
                         layout="horizontal"
                         align="center"
                         iconType="circle"
-                        wrapperStyle={{ fontSize: isDesktop ? '14px' : '13px', fontWeight: 600, color: '#4B5563' }}
+                        iconSize={8}
+                        wrapperStyle={{ fontSize: isDesktop ? '12px' : '11px', fontWeight: 500, color: '#64748b' }}
                       />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="absolute inset-0 flex items-center justify-center text-center px-4 text-base font-semibold text-[#4B5563] dark:text-zinc-400 bg-[#F6F7F9] dark:bg-zinc-900 rounded-2xl border border-dashed border-slate-300 dark:border-white/15">
-                    Todavía no hay ventas en este período
+                  <div className="absolute inset-0 flex items-center justify-center text-center px-4 text-sm font-medium text-slate-500 dark:text-zinc-400 bg-[#EEF2F6]/60 dark:bg-[#1F1F23] rounded-2xl">
+                    Sin ingresos en este período
                   </div>
                 )}
               </div>
             </section>
 
-            {/* 5. Metas y deudas cercanas */}
-            <section className="app-card p-5 sm:p-6" aria-labelledby="metas-titulo">
-              <h2 id="metas-titulo" className={sectionTitle}>Metas y deudas cercanas</h2>
-              <p className={sectionHint}>Lo que viene pronto.</p>
+            {/* 7. Metas y deudas cercanas */}
+            <section className="app-card p-5" aria-labelledby="metas-titulo">
+              <div className="flex items-center justify-between mb-3">
+                <h2 id="metas-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Metas y deudas
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/obligations')}
+                  className="text-xs font-semibold text-[#1A73E8] dark:text-[#60A5FA] hover:underline"
+                >
+                  Ver todas
+                </button>
+              </div>
 
               {topUrgentObs.length === 0 ? (
-                <div className="mt-4 border border-dashed border-slate-300 dark:border-white/15 rounded-[22px] p-6 text-center">
-                  <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400 mb-4">No tienes metas ni deudas pendientes.</p>
+                <div className="rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23] p-4 text-center">
+                  <p className="text-sm font-medium text-slate-500 dark:text-zinc-400 mb-2.5">Sin metas pendientes.</p>
                   <button
                     type="button"
                     onClick={() => navigate('/obligations')}
-                    className="min-h-[52px] px-6 rounded-2xl bg-[#2563EB] text-white font-bold text-base active:scale-95 transition"
+                    className="h-9 px-4 rounded-full bg-[#1A73E8] text-white font-semibold text-xs active:scale-95 transition"
                   >
-                    + Crear una meta
+                    + Crear meta
                   </button>
                 </div>
               ) : (
-                <ul className="mt-4 space-y-3">
+                <ul className="space-y-2">
                   {topUrgentObs.map(ob => {
                     const isUrgent = ob.daysRemaining <= 5;
                     return (
@@ -932,26 +984,28 @@ export const DashboardView = () => {
                         <button
                           type="button"
                           onClick={() => navigate('/obligations')}
-                          className={`w-full text-left p-4 rounded-[22px] border-2 bg-white dark:bg-[#161618] active:scale-[0.98] transition ${
-                            isUrgent ? 'border-amber-300 dark:border-amber-700/60' : 'border-slate-200 dark:border-white/10'
-                          }`}
+                          className="w-full text-left p-3 rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23] hover:bg-[#EEF2F6] dark:hover:bg-zinc-800/80 active:scale-[0.98] transition"
                         >
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex items-center gap-3 min-w-0">
-                              <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${isUrgent ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-[#2563EB]'}`}>
-                                <Target size={22} />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                                isUrgent ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-[#1A73E8]/12 text-[#1A73E8] dark:text-[#60A5FA]'
+                              }`}>
+                                <Target size={16} />
                               </span>
-                              <span className="text-lg font-bold text-[#111827] dark:text-white truncate">{ob.titulo}</span>
+                              <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">{ob.titulo}</span>
                             </span>
-                            <span className="text-base font-bold text-[#4B5563] dark:text-zinc-300 whitespace-nowrap">
-                              {ob.daysRemaining === 0 ? 'Vence hoy' : `Faltan ${ob.daysRemaining} días`}
+                            <span className={`text-xs font-semibold whitespace-nowrap ${
+                              isUrgent ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-zinc-400'
+                            }`}>
+                              {ob.daysRemaining === 0 ? 'Hoy' : `${ob.daysRemaining}d`}
                             </span>
                           </div>
-                          <div className="mt-3 flex items-center gap-3">
-                            <div className="flex-1 bg-slate-200 dark:bg-zinc-700 rounded-full h-3 overflow-hidden">
-                              <div className={`h-full rounded-full ${ob.isGoodTrend ? 'bg-[#059669]' : 'bg-[#2563EB]'}`} style={{ width: `${ob.progress}%` }} />
+                          <div className="mt-2 flex items-center gap-2.5">
+                            <div className="flex-1 bg-slate-200/80 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+                              <div className={`h-full rounded-full ${ob.isGoodTrend ? 'bg-emerald-500' : 'bg-[#1A73E8]'}`} style={{ width: `${ob.progress}%` }} />
                             </div>
-                            <span className="text-base font-bold text-[#111827] dark:text-white w-12 text-right">{ob.progress.toFixed(0)}%</span>
+                            <span className="text-xs font-bold text-slate-700 dark:text-zinc-300 tabular-nums">{ob.progress.toFixed(0)}%</span>
                           </div>
                         </button>
                       </li>
@@ -961,115 +1015,108 @@ export const DashboardView = () => {
               )}
             </section>
 
-            {/* 6. Recuperacion de inversion (solo espacios de negocio) */}
-            {currentProfile?.type === 'Business' && (
-              <section className="app-card p-5 sm:p-6" aria-labelledby="roi-titulo">
-                <h2 id="roi-titulo" className={sectionTitle}>¿Ya recuperaste lo invertido?</h2>
-                <p className={sectionHint}>Cuánto de cada inversión ya volvió en ventas.</p>
-
-                {roiData.length === 0 ? (
-                  <p className="mt-4 text-base font-semibold text-[#4B5563] dark:text-zinc-400 bg-[#F6F7F9] dark:bg-zinc-900 rounded-2xl p-5 text-center">
-                    No hay inversiones registradas en este período.
-                  </p>
-                ) : (
-                  <ul className="mt-4 space-y-3">
-                    {roiData.map(inv => (
-                      <li key={inv.id} className="rounded-[22px] border border-slate-200 dark:border-white/10 bg-[#F6F7F9] dark:bg-zinc-900 p-4">
-                        <div className="flex justify-between items-center gap-3 mb-3">
-                          <span className="text-lg font-bold text-[#111827] dark:text-white truncate">{inv.description || 'Capital base'}</span>
-                          <span className="text-lg font-extrabold text-[#2563EB] dark:text-blue-400">{inv.percentage}%</span>
-                        </div>
-                        <div className="w-full bg-slate-200 dark:bg-zinc-700 rounded-full h-3 overflow-hidden">
-                          <div className="h-full rounded-full bg-[#2563EB]" style={{ width: `${Math.min(parseInt(inv.percentage), 100)}%` }} />
-                        </div>
-                        <div className="mt-3 flex justify-between gap-3 text-base">
-                          <span className="text-[#4B5563] dark:text-zinc-400">Invertiste <b className="text-[#111827] dark:text-white">{formatCurrency(inv.amount)}</b></span>
-                          <span className="text-[#4B5563] dark:text-zinc-400">Volvió <b className="text-[#059669] dark:text-emerald-400">{formatCurrency(inv.recovered)}</b></span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            {/* 8. ROI de Negocio */}
+            {currentProfile?.type === 'Business' && roiData.length > 0 && (
+              <section className="app-card p-5" aria-labelledby="roi-titulo">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 id="roi-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Retorno de inversión (ROI)
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/investments')}
+                    className="text-xs font-semibold text-[#1A73E8] dark:text-[#60A5FA] hover:underline"
+                  >
+                    Ver todas
+                  </button>
+                </div>
+                <ul className="space-y-2.5">
+                  {roiData.map(inv => (
+                    <li key={inv.id} className="rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23] p-3.5">
+                      <div className="flex justify-between items-center gap-2 mb-2">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">{inv.description || 'Capital base'}</span>
+                        <span className="text-xs font-bold text-[#1A73E8] dark:text-[#60A5FA] tabular-nums">{inv.percentage}%</span>
+                      </div>
+                      <div className="w-full bg-slate-200/80 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+                        <div className="h-full rounded-full bg-[#1A73E8]" style={{ width: `${Math.min(parseInt(inv.percentage), 100)}%` }} />
+                      </div>
+                      <div className="mt-2 flex justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400 tabular-nums">
+                        <span>Inv. <b className="text-slate-800 dark:text-zinc-200">{formatCurrency(inv.amount)}</b></span>
+                        <span>Ret. <b className="text-emerald-600 dark:text-emerald-400">{formatCurrency(inv.recovered)}</b></span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
-
-            {/* Accesos directos a otras secciones */}
-            <button
-              type="button"
-              onClick={() => navigate('/investments')}
-              className="w-full min-h-[56px] px-5 rounded-[20px] bg-white dark:bg-[#161618] border border-slate-200 dark:border-white/10 text-lg font-semibold text-[#2563EB] dark:text-blue-400 flex items-center justify-between active:scale-[0.98] transition"
-            >
-              <span className="flex items-center gap-3"><TrendingUp size={22} />Ver mis inversiones</span>
-              <ArrowUpRight size={22} />
-            </button>
           </div>
         </motion.div>
       )}
     </div>
 
-    {/* Movimientos de un dia (se abre al tocar el grafico) */}
+    {/* Drill-down: Movimientos del dia */}
     <AnimatePresence>
       {selectedDayObj && (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             onClick={() => setSelectedDayObj(null)}
-            className="absolute inset-0 bg-black/50 cursor-pointer"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[2px] cursor-pointer"
           />
           <motion.div
             initial={{ y: '100%', opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 36 }}
             role="dialog"
             aria-modal="true"
             aria-label="Movimientos del día"
-            className="bg-white dark:bg-[#161618] w-full max-w-lg rounded-t-[32px] sm:rounded-[32px] shadow-2xl relative overflow-hidden z-10 max-h-[88vh] flex flex-col border border-slate-200/70 dark:border-white/10"
+            className="bg-white dark:bg-[#141416] w-full max-w-md rounded-t-[28px] sm:rounded-[28px] shadow-2xl relative overflow-hidden z-10 max-h-[82vh] flex flex-col border border-slate-200/70 dark:border-white/[0.08]"
           >
-            <div className="p-5 sm:p-7 flex-1 overflow-y-auto custom-scrollbar">
-              <div className="flex justify-between items-start gap-3 mb-5">
+            <div className="p-5 flex-1 overflow-y-auto custom-scrollbar">
+              <div className="flex justify-between items-start gap-3 mb-4">
                 <div>
-                  <h3 className="text-2xl font-extrabold text-[#111827] dark:text-white">Movimientos del día</h3>
-                  <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400 mt-1 capitalize">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">Movimientos del día</h3>
+                  <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 capitalize mt-0.5">
                     {selectedDayObj?.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' })}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedDayObj(null)}
-                  className="w-12 h-12 flex items-center justify-center bg-slate-100 dark:bg-zinc-800 text-[#4B5563] dark:text-zinc-300 rounded-full shrink-0 active:scale-90 transition"
+                  className="w-9 h-9 flex items-center justify-center bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-500 dark:text-zinc-300 rounded-full shrink-0 active:scale-90 transition"
                   aria-label="Cerrar"
                 >
-                  <X size={22} />
+                  <X size={18} />
                 </button>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {selectedDayTransactions.length === 0 ? (
-                  <div className="bg-[#F6F7F9] dark:bg-zinc-900 border border-dashed border-slate-300 dark:border-white/15 rounded-3xl p-8 text-center">
-                    <p className="text-base font-semibold text-[#4B5563] dark:text-zinc-400">No hay movimientos este día.</p>
+                  <div className="bg-[#EEF2F6]/60 dark:bg-[#1F1F23] rounded-2xl p-6 text-center">
+                    <p className="text-sm font-medium text-slate-500 dark:text-zinc-400">No hay movimientos este día.</p>
                   </div>
                 ) : (
                   selectedDayTransactions.map(tx => {
                     const isIncome = tx.type === 'ingreso';
                     const isInvestment = tx.type === 'inversion';
-                    const color = isIncome ? 'text-[#059669] dark:text-emerald-400' : isInvestment ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#DC2626] dark:text-red-400';
-                    const bg = isIncome ? 'bg-emerald-50 dark:bg-emerald-950/40' : isInvestment ? 'bg-blue-50 dark:bg-blue-950/40' : 'bg-red-50 dark:bg-red-950/40';
+                    const color = isIncome ? 'text-emerald-600 dark:text-emerald-400' : isInvestment ? 'text-[#1A73E8] dark:text-[#60A5FA]' : 'text-rose-600 dark:text-rose-400';
+                    const bg = isIncome ? 'bg-emerald-500/10' : isInvestment ? 'bg-[#1A73E8]/10' : 'bg-rose-500/10';
 
                     return (
-                      <div key={tx.id} className="flex justify-between items-center gap-3 p-4 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-slate-200 dark:border-white/10">
+                      <div key={tx.id} className="flex justify-between items-center gap-3 p-3 rounded-2xl bg-[#EEF2F6]/60 dark:bg-[#1F1F23]">
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${bg} ${color}`}>
-                            {isIncome ? <ArrowUpRight size={22} /> : isInvestment ? <TrendingUp size={22} /> : <ArrowDownRight size={22} />}
+                          <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${bg} ${color}`}>
+                            {isIncome ? <ArrowUpRight size={18} /> : isInvestment ? <TrendingUp size={18} /> : <ArrowDownRight size={18} />}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-base font-bold text-[#111827] dark:text-white truncate">{tx.description || catMap[tx.categoryId] || 'General'}</p>
-                            <p className="text-sm text-[#4B5563] dark:text-zinc-400 flex items-center gap-1 truncate">
-                              <Tag size={13} />{catMap[tx.categoryId] || 'Sin categoría'}
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{tx.description || catMap[tx.categoryId] || 'General'}</p>
+                            <p className="text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-1 truncate">
+                              <Tag size={11} />{catMap[tx.categoryId] || 'Sin categoría'}
                             </p>
                           </div>
                         </div>
-                        <span className={`text-lg font-extrabold whitespace-nowrap ${color}`}>
+                        <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${color}`}>
                           {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
                         </span>
                       </div>
