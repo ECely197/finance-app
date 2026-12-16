@@ -32,6 +32,9 @@ interface AppState {
   transactionPreset: TransactionPreset | null;
   openTransactionModal: (preset?: TransactionPreset) => void;
   closeTransactionModal: () => void;
+  isAIChatOpen: boolean;
+  openAIChat: () => void;
+  closeAIChat: () => void;
 }
 
 // Permite abrir el asistente de registro con el tipo ya elegido (ej. desde el Inicio)
@@ -85,6 +88,9 @@ export const useAppStore = create<AppState>((set) => ({
   transactionPreset: null,
   openTransactionModal: (preset) => set({ isTransactionModalOpen: true, transactionPreset: preset ?? null }),
   closeTransactionModal: () => set({ isTransactionModalOpen: false, transactionPreset: null }),
+  isAIChatOpen: false,
+  openAIChat: () => set({ isAIChatOpen: true }),
+  closeAIChat: () => set({ isAIChatOpen: false }),
   toggleDarkMode: () => {
     set((state) => {
       const next = !state.isDarkMode;

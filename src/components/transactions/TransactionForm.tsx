@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore, type TransactionPreset } from '../../store/useAppStore';
-import { createTransaction, getCategories, getInvestments, createSeparado } from '../../lib/firestore';
+import { createTransaction, updateTransaction, getCategories, getInvestments, createSeparado } from '../../lib/firestore';
 import { uploadSeparadoImage } from '../../lib/storage';
+import { matchSaleToInvestment } from '../../services/freellmService';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import {
@@ -13,10 +14,13 @@ import {
   Briefcase,
   User as UserIcon,
   SlidersHorizontal,
+  Search,
+  X,
+  Sparkles,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePaymentMethods } from '../../hooks/usePaymentMethods';
-import { getTodayColombia, createColombiaDateTime, parseSafeDate } from '../../utils/dateUtils';
+import { getTodayColombia, createColombiaDateTime, parseSafeDate, formatToColombiaDate } from '../../utils/dateUtils';
 
 type Segment = 'venta' | 'gasto' | 'inversion';
 type ExpenseSubType = 'gasto_variable' | 'gasto_fijo' | 'gasto_innecesario';
@@ -72,7 +76,7 @@ export const TransactionForm = ({
   const [categoryId, setCategoryId] = useState('');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [description, setDescription] = useState('');
-  const [inversionIdRelacionada, setInversionIdRelacionada] = useState('');
+  const [autoAssignROI, setAutoAssignROI] = useState(true);
 
   // Metodo de pago y pasarelas (solo Venta)
   const [paymentMethod, setPaymentMethod] = useState(preset?.type === 'apartado' ? 'apartado' : 'contado');
@@ -92,6 +96,7 @@ export const TransactionForm = ({
   const [successAnim, setSuccessAnim] = useState(false);
   const [formError, setFormError] = useState('');
   const [showOptional, setShowOptional] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
 
   const handleSegmentChange = (next: Segment) => {
     if (next === segment) return;
@@ -179,8 +184,63 @@ export const TransactionForm = ({
     return c.type === 'gasto';
   });
 
-  const activeProfile = profiles.find((p) => p.id === selectedProfileId);
-  const showInvestmentLink = type === 'ingreso' && activeProfile?.type === 'Business';
+  // Agrupacion inteligente de categorias para el selector compacto
+  const { recentTopCategories, groupedOtherCategories, searchedCategories, selectedCategoryNames } = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase();
+    const isSelectedIds = selectedCategoryIds.length > 0 ? selectedCategoryIds : categoryId ? [categoryId] : [];
+    const selNames = isSelectedIds.map((id) => categories.find((c) => c.id === id)?.name).filter(Boolean) as string[];
+
+    if (q) {
+      const matched = filteredCategories.filter((c) => (c.name || '').toLowerCase().includes(q));
+      return {
+        recentTopCategories: [],
+        groupedOtherCategories: [] as { group: string; items: any[] }[],
+        searchedCategories: matched,
+        selectedCategoryNames: selNames,
+      };
+    }
+
+    const top5 = filteredCategories.slice(0, 5);
+    const rest = filteredCategories.slice(5);
+
+    const classifyGroup = (name: string): string => {
+      const n = name.toLowerCase();
+      if (/(venta|producto|ropa|bolso|calzado|pedido|cliente|env[ií]o|cat[aá]logo|mercanc|tienda|mayorista|accesorio)/.test(n)) {
+        return 'Ventas / Productos';
+      }
+      if (/(deuda|cuota|cr[eé]dito|banco|pr[eé]stamo|tarjeta|arriendo|alquiler|hipoteca)/.test(n)) {
+        return 'Deudas y Fijos';
+      }
+      if (/(hogar|casa|mercado|comida|almuerzo|restaurante|salud|personal|familia|transporte|gasolina|ocio|gym)/.test(n)) {
+        return 'Hogar / Personal';
+      }
+      return 'Operación / Otros';
+    };
+
+    const buckets: Record<string, any[]> = {};
+    rest.forEach((cat) => {
+      const g = classifyGroup(cat.name || '');
+      if (!buckets[g]) buckets[g] = [];
+      buckets[g].push(cat);
+    });
+
+    const groupOrder = ['Ventas / Productos', 'Hogar / Personal', 'Deudas y Fijos', 'Operación / Otros'];
+    const grouped = groupOrder
+      .filter((g) => buckets[g] && buckets[g].length > 0)
+      .map((g) => ({ group: g, items: buckets[g] }));
+
+    return {
+      recentTopCategories: top5,
+      groupedOtherCategories: grouped,
+      searchedCategories: [] as any[],
+      selectedCategoryNames: selNames,
+    };
+  }, [filteredCategories, categorySearch, selectedCategoryIds, categoryId, categories]);
+
+  const activeInvestments = useMemo(() => {
+    return (investments || []).filter((inv) => !inv.manualCompleted && !inv.completed);
+  }, [investments]);
+  const showAutoRoiSwitch = type === 'ingreso' && activeInvestments.length > 0;
   const isSeparado = type === 'ingreso' && paymentMethod === 'apartado';
   const isCreditGateway = type === 'ingreso' && Boolean(activeMethodConfig?.isCreditGateway);
 
@@ -288,7 +348,6 @@ export const TransactionForm = ({
         categoryIds: effectiveCatIds,
         description: description.trim(),
         createdAt: now,
-        ...(showInvestmentLink && inversionIdRelacionada ? { inversionIdRelacionada } : {}),
       };
 
       if (type === 'ingreso') {
@@ -325,6 +384,45 @@ export const TransactionForm = ({
       }
 
       await createTransaction(user.uid, selectedProfileId, txId, txPayload);
+
+      // Asignación automática de ROI en segundo plano (no bloquea el guardado)
+      if (type === 'ingreso' && autoAssignROI && activeInvestments.length > 0) {
+        const uidSnapshot = user.uid;
+        const profileIdSnapshot = selectedProfileId;
+        const saleDateStr = date;
+        const saleAmountNet = Number(txPayload.amount) || finalAmount;
+        const saleForAI = {
+          categories: selectedCatNames,
+          description: description.trim(),
+          amount: saleAmountNet,
+          dateStr: saleDateStr,
+        };
+        const candidates = activeInvestments.map((inv) => ({
+          id: inv.id,
+          name: inv.description || 'Capital base',
+          category: categories.find((c) => c.id === inv.categoryId)?.name || '',
+          amount: Number(inv.amount) || 0,
+          dateStr: formatToColombiaDate(inv.date),
+        }));
+
+        void matchSaleToInvestment(saleForAI, candidates)
+          .then(async (matchedInvId) => {
+            if (!matchedInvId) return;
+            await updateTransaction(uidSnapshot, profileIdSnapshot, txId, {
+              inversionIdRelacionada: matchedInvId,
+              aiAutoAssigned: true,
+            });
+            const matchedInv = activeInvestments.find((i) => i.id === matchedInvId);
+            if (matchedInv) {
+              const prevReturned = Number(matchedInv.returnedAmount) || 0;
+              await updateTransaction(uidSnapshot, profileIdSnapshot, matchedInvId, {
+                returnedAmount: prevReturned + saleAmountNet,
+                hasAiAutoAssigned: true,
+              });
+            }
+          })
+          .catch((err) => console.warn('[ROI AI] Error en vinculación asíncrona:', err));
+      }
 
       setAmount('');
       setCategoryId('');
@@ -467,13 +565,19 @@ export const TransactionForm = ({
             </div>
           </div>
 
-          {/* Categorias (multi-seleccion) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
+          {/* Categorias (selector inteligente con buscador, recientes y grupos) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                Categorías {selectedCategoryIds.length > 1 ? `(${selectedCategoryIds.length})` : ''}
+                Categorías
               </span>
+              {selectedCategoryNames.length > 1 && (
+                <span className="text-[11px] font-semibold text-[#1A73E8] dark:text-[#60A5FA] bg-[#1A73E8]/10 px-2.5 py-0.5 rounded-full truncate max-w-[70%]">
+                  {selectedCategoryNames.length} sel.: {selectedCategoryNames.join(', ')}
+                </span>
+              )}
             </div>
+
             {filteredCategories.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/10 p-4 text-center">
                 <p className="text-sm text-slate-500 dark:text-zinc-400 mb-2">Sin categorías creadas.</p>
@@ -489,28 +593,130 @@ export const TransactionForm = ({
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                {filteredCategories.map((cat) => {
-                  const selected =
-                    selectedCategoryIds.includes(cat.id) ||
-                    (selectedCategoryIds.length === 0 && categoryId === cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => toggleCategory(cat.id)}
-                      aria-pressed={selected}
-                      className={`h-9 px-3.5 rounded-full text-sm font-medium flex items-center gap-1.5 transition-all active:scale-95 ${
-                        selected
-                          ? 'bg-[#1A73E8] text-white font-semibold'
-                          : 'bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-300 hover:bg-slate-200/80 dark:hover:bg-zinc-800'
-                      }`}
-                    >
-                      {selected && <Check size={14} strokeWidth={2.8} />}
-                      <span>{cat.name}</span>
-                    </button>
-                  );
-                })}
+              <div className="space-y-2.5">
+                {/* Buscador compacto en tiempo real */}
+                {filteredCategories.length > 5 && (
+                  <div className="relative">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={categorySearch}
+                      onChange={(e) => setCategorySearch(e.target.value)}
+                      placeholder="Buscar categoría..."
+                      aria-label="Buscar categoría"
+                      className="w-full h-9 pl-8 pr-8 rounded-full bg-[#EEF2F6] dark:bg-[#1F1F23] text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/35"
+                    />
+                    {categorySearch && (
+                      <button
+                        type="button"
+                        onClick={() => setCategorySearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-300/60 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 flex items-center justify-center"
+                        aria-label="Limpiar búsqueda"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Resultados de busqueda o Recientes + Grupos con altura maxima controlada */}
+                {categorySearch.trim() ? (
+                  <div className="max-h-48 overflow-y-auto pr-1 custom-scrollbar">
+                    {searchedCategories.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-zinc-400 py-2 text-center">
+                        No se encontraron categorías con "{categorySearch}".
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {searchedCategories.map((cat) => {
+                          const selected =
+                            selectedCategoryIds.includes(cat.id) ||
+                            (selectedCategoryIds.length === 0 && categoryId === cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleCategory(cat.id)}
+                              aria-pressed={selected}
+                              className={`h-8 px-3 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 ${
+                                selected
+                                  ? 'bg-[#1A73E8] text-white font-semibold'
+                                  : 'bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-300 hover:bg-slate-200/80 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              {selected && <Check size={13} strokeWidth={2.8} />}
+                              <span>{cat.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-h-48 overflow-y-auto pr-1 custom-scrollbar space-y-2.5">
+                    {/* Top 5 Mas usadas / Recientes */}
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-1.5">
+                        Más usadas
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {recentTopCategories.map((cat) => {
+                          const selected =
+                            selectedCategoryIds.includes(cat.id) ||
+                            (selectedCategoryIds.length === 0 && categoryId === cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleCategory(cat.id)}
+                              aria-pressed={selected}
+                              className={`h-8 px-3 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 ${
+                                selected
+                                  ? 'bg-[#1A73E8] text-white font-semibold'
+                                  : 'bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-300 hover:bg-slate-200/80 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              {selected && <Check size={13} strokeWidth={2.8} />}
+                              <span>{cat.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Resto agrupado limpiamente */}
+                    {groupedOtherCategories.map(({ group, items }) => (
+                      <div key={group}>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-1.5">
+                          {group}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {items.map((cat) => {
+                            const selected =
+                              selectedCategoryIds.includes(cat.id) ||
+                              (selectedCategoryIds.length === 0 && categoryId === cat.id);
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => toggleCategory(cat.id)}
+                                aria-pressed={selected}
+                                className={`h-8 px-3 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 ${
+                                  selected
+                                    ? 'bg-[#1A73E8] text-white font-semibold'
+                                    : 'bg-[#EEF2F6] dark:bg-[#1F1F23] text-slate-700 dark:text-zinc-300 hover:bg-slate-200/80 dark:hover:bg-zinc-800'
+                                }`}
+                              >
+                                {selected && <Check size={13} strokeWidth={2.8} />}
+                                <span>{cat.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -599,6 +805,29 @@ export const TransactionForm = ({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Switch discreto: Asignacion automatica de ROI con IA */}
+          {showAutoRoiSwitch && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoAssignROI}
+              onClick={() => setAutoAssignROI((v) => !v)}
+              className="w-full h-10 px-3.5 rounded-xl bg-[#EEF2F6]/60 dark:bg-[#1F1F23]/70 flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                <Sparkles size={14} className="text-[#1A73E8] dark:text-[#60A5FA] shrink-0" />
+                <span>Asignación automática con IA</span>
+              </span>
+              <span
+                className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                  autoAssignROI ? 'bg-[#1A73E8] justify-end' : 'bg-slate-300 dark:bg-zinc-700 justify-start'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+              </span>
+            </button>
           )}
 
           {/* Detalles opcionales colapsados */}
@@ -741,27 +970,6 @@ export const TransactionForm = ({
                             );
                           })}
                         </div>
-                      </div>
-                    )}
-
-                    {showInvestmentLink && investments.length > 0 && (
-                      <div>
-                        <label htmlFor="tx-roi" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
-                          Vincular a inversión (ROI)
-                        </label>
-                        <select
-                          id="tx-roi"
-                          value={inversionIdRelacionada}
-                          onChange={(e) => setInversionIdRelacionada(e.target.value)}
-                          className={inputCompact}
-                        >
-                          <option value="">Venta independiente</option>
-                          {investments.map((inv) => (
-                            <option key={inv.id} value={inv.id}>
-                              ${inv.amount.toLocaleString()} - {inv.description || 'Capital'}
-                            </option>
-                          ))}
-                        </select>
                       </div>
                     )}
                   </div>

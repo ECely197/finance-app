@@ -3,10 +3,11 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home, Plus, TrendingUp, Settings, LogOut,
-  ScrollText, Target, CheckSquare, Moon, Sun, CalendarClock, X
+  ScrollText, Target, CheckSquare, Moon, Sun, CalendarClock, X, Sparkles
 } from 'lucide-react';
 import { ProfileSelector } from './ProfileSelector';
 import { TransactionForm } from '../transactions/TransactionForm';
+import { AIChatSheet } from '../ai/AIChatSheet';
 import { GlobalTaskTicker } from './GlobalTaskTicker';
 import { GlobalCommandPalette } from './GlobalCommandPalette';
 import { DailyClosingModal } from '../dashboard/DailyClosingModal';
@@ -32,6 +33,9 @@ export const MainLayout = () => {
     transactionPreset,
     openTransactionModal,
     closeTransactionModal,
+    isAIChatOpen,
+    openAIChat,
+    closeAIChat,
   } = useAppStore();
 
   const navItems = [
@@ -82,6 +86,7 @@ export const MainLayout = () => {
       <GlobalCommandPalette />
       <GlobalTaskTicker />
       <DailyClosingModal isOpen={showClosingModal} onClose={() => setShowClosingModal(false)} />
+      <AIChatSheet isOpen={isAIChatOpen} onClose={closeAIChat} />
 
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-black text-slate-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-x-hidden selection:bg-[#1A73E8]/15 selection:text-[#1A73E8]">
 
@@ -163,20 +168,21 @@ export const MainLayout = () => {
 
             <div className="ml-auto flex items-center gap-1.5 shrink-0">
               <button
+                onClick={openAIChat}
+                className="h-10 px-3 max-[360px]:w-10 max-[360px]:px-0 flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#1A73E8]/12 to-indigo-500/12 hover:from-[#1A73E8]/18 hover:to-indigo-500/18 text-[#1A73E8] dark:text-[#60A5FA] border border-[#1A73E8]/20 rounded-full text-xs font-semibold active:scale-95 transition"
+                title="Preguntar a la IA"
+                aria-label="Preguntar a la IA"
+              >
+                <Sparkles size={16} strokeWidth={2.2} className="shrink-0" />
+                <span className="max-[360px]:hidden">IA</span>
+              </button>
+              <button
                 onClick={toggleDarkMode}
                 className="md:hidden w-10 h-10 flex items-center justify-center text-slate-600 dark:text-zinc-300 bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full active:scale-95 transition"
                 title={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
                 aria-label={isDarkMode ? 'Modo claro' : 'Modo oscuro AMOLED'}
               >
                 {isDarkMode ? <Sun size={17} className="text-amber-400" /> : <Moon size={17} />}
-              </button>
-              <button
-                onClick={() => setShowClosingModal(true)}
-                className="md:hidden w-10 h-10 flex items-center justify-center text-[#1A73E8] dark:text-[#60A5FA] bg-white dark:bg-[#141416] border border-slate-200/70 dark:border-white/[0.06] rounded-full active:scale-95 transition max-[320px]:hidden"
-                title="Cierre del día"
-                aria-label="Cierre del día"
-              >
-                <CalendarClock size={17} />
               </button>
               <ProfileSelector />
             </div>

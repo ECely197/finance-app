@@ -6,11 +6,13 @@ import { useDashboardData } from '../../hooks/useDashboardData';
 import { useObligationsData } from '../../hooks/useObligationsData';
 import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 import { useSeparadosData } from '../../hooks/useSeparadosData';
-import { createTransaction, updateSeparado, payRecurringExpense, toggleTransactionStatus } from '../../lib/firestore';
+import { createTransaction, updateTransaction, deleteTransaction, updateSeparado, payRecurringExpense, toggleTransactionStatus } from '../../lib/firestore';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDownRight, ArrowUpRight, Target, Package, Plus, Minus, TrendingUp, DollarSign, X, Tag, ChevronDown, ChevronUp, CheckCircle2, Edit2, Check } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Target, Package, Plus, Minus, TrendingUp, DollarSign, X, Tag, ChevronDown, ChevronUp, CheckCircle2, Edit2, Check, Pencil, Trash2, Sparkles } from 'lucide-react';
 import { MiniCalendar } from '../ui/MiniCalendar';
 import { EditApartadoModal } from '../transactions/EditApartadoModal';
+import { EditInvestmentModal } from '../investments/EditInvestmentModal';
+import { DailyAIBriefing } from '../ai/DailyAIBriefing';
 import { getTodayColombia, createColombiaDateTime, getColombiaRangeBounds, formatToColombiaDate } from '../../utils/dateUtils';
 
 const COLORS = ['#2563EB', '#059669', '#F59E0B', '#EC4899', '#8B5CF6', '#DC2626', '#06B6D4'];
@@ -30,7 +32,7 @@ const RANGE_OPTIONS = [
 ];
 
 export const DashboardView = () => {
-  const { user, currentProfile, openTransactionModal } = useAppStore();
+  const { user, currentProfile, openTransactionModal, openAIChat } = useAppStore();
 
   const [timeRange, setTimeRange] = useState('last_7_days');
   const [customStart, setCustomStart] = useState('');
@@ -56,6 +58,7 @@ export const DashboardView = () => {
   const [abonoMonto, setAbonoMonto] = useState('');
   const [isAbonando, setIsAbonando] = useState(false);
   const [selectedEditingSeparado, setSelectedEditingSeparado] = useState<any | null>(null);
+  const [selectedEditingInvestment, setSelectedEditingInvestment] = useState<any | null>(null);
 
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
@@ -293,30 +296,54 @@ export const DashboardView = () => {
     return sorted;
   }, [transactions, categories]);
 
-  // ROI Logic
+  // ROI Logic (inversiones activas con validación de fecha y auto-asignación IA)
   const roiData = useMemo(() => {
      if (currentProfile?.type !== 'Business') return [];
-     
-     const rangeStart = new Date(startStr);
-     const rangeEnd = new Date(endStr);
-     
-     const rangeInvs = investments.filter(inv => {
-        const d = inv.date?.toDate ? inv.date.toDate() : new Date(inv.date.seconds * 1000);
-        return d >= rangeStart && d <= rangeEnd;
-     });
 
-     return rangeInvs.map(inv => {
-        const recovered = linkedIncomes
-           .filter(inc => inc.inversionIdRelacionada === inv.id)
-           .reduce((sum, inc) => sum + inc.amount, 0);
-        
+     const activeInvs = investments.filter(inv => !inv.manualCompleted && !inv.completed);
+
+     return activeInvs.map(inv => {
+        const invDateStr = formatToColombiaDate(inv.date);
+        const matchedIncomes = linkedIncomes.filter(inc => {
+           if (inc.inversionIdRelacionada !== inv.id) return false;
+           return formatToColombiaDate(inc.date) >= invDateStr;
+        });
+        const recovered = matchedIncomes.reduce((sum, inc) => sum + (Number(inc.amount) || 0), 0);
+        const pct = (recovered / (Number(inv.amount) || 1)) * 100;
+        const hasAiAutoAssigned = Boolean(inv.hasAiAutoAssigned) || matchedIncomes.some(inc => Boolean(inc.aiAutoAssigned));
+
         return {
            ...inv,
            recovered,
-           percentage: Math.min((recovered / inv.amount) * 100, 100).toFixed(1)
+           percentageNum: pct,
+           percentage: pct.toFixed(0),
+           isCapitalRecovered: pct >= 100,
+           hasAiAutoAssigned,
         };
-     }).sort((a,b) => Number(b.percentage) - Number(a.percentage));
-  }, [investments, linkedIncomes, currentProfile, startStr, endStr]);
+     }).sort((a, b) => b.percentageNum - a.percentageNum);
+  }, [investments, linkedIncomes, currentProfile]);
+
+  const handleCompleteInvestment = async (inv: any) => {
+     if (!user || !currentProfile) return;
+     try {
+        await updateTransaction(user.uid, currentProfile.id, inv.id, {
+           manualCompleted: true,
+           completed: true,
+        });
+     } catch (err) {
+        console.error('Error al completar inversión:', err);
+     }
+  };
+
+  const handleDeleteInvestment = async (inv: any) => {
+     if (!user || !currentProfile) return;
+     if (!window.confirm(`¿Eliminar la inversión "${inv.description || 'Capital base'}" permanentemente?`)) return;
+     try {
+        await deleteTransaction(user.uid, currentProfile.id, inv.id);
+     } catch (err) {
+        console.error('Error al eliminar inversión:', err);
+     }
+  };
 
   // Selected Day Transactions for Modal
   const selectedDayTransactions = useMemo(() => {
@@ -477,41 +504,43 @@ export const DashboardView = () => {
 
             {/* 1. Tarjeta Wallet: Saldo Disponible + Acciones Rapidas (3 pildoras) */}
             <section className="app-card p-5" aria-labelledby="saldo-titulo">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p id="saldo-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Saldo disponible
-                  </p>
-                  <p className={`mt-1 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums truncate ${
-                    metrics.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
-                  }`}>
-                    {formatCurrency(metrics.balance)}
-                  </p>
-                </div>
+              <div>
+                <p id="saldo-titulo" className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Saldo disponible
+                </p>
+                <p className={`mt-1 text-2xl sm:text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap ${
+                  metrics.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                }`}>
+                  {formatCurrency(metrics.balance)}
+                </p>
+              </div>
 
-                <div className="flex items-center gap-3 shrink-0 text-right">
-                  <div>
-                    <span className="block text-[11px] font-medium text-slate-500 dark:text-zinc-400">Ingresos</span>
-                    <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      +{formatCurrency(metrics.income)}
-                    </span>
-                  </div>
-                  <div className="w-px h-7 bg-slate-200 dark:bg-white/10" />
-                  <div>
-                    <span className="block text-[11px] font-medium text-slate-500 dark:text-zinc-400">Gastos</span>
-                    <span className="text-sm font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                      -{formatCurrency(totalGastos)}
-                    </span>
-                  </div>
+              {/* Ingresos y Gastos en fila propia de 2 columnas */}
+              <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23]">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Ingresos
+                  </span>
+                  <span className="block mt-0.5 text-sm sm:text-[15px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                    +{formatCurrency(metrics.income)}
+                  </span>
+                </div>
+                <div className="px-3.5 py-2.5 rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23]">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Gastos
+                  </span>
+                  <span className="block mt-0.5 text-sm sm:text-[15px] font-bold text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap">
+                    -{formatCurrency(totalGastos)}
+                  </span>
                 </div>
               </div>
 
               {/* Linea compacta: Saldo Libre Proyectado */}
-              <div className="mt-3.5 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#EEF2F6] dark:bg-[#1F1F23]">
+              <div className="mt-2.5 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#EEF2F6] dark:bg-[#1F1F23]">
                 <span className="text-xs font-medium text-slate-600 dark:text-zinc-300">
                   Libre proyectado (después de fijos)
                 </span>
-                <span className={`text-sm font-bold tabular-nums shrink-0 ${
+                <span className={`text-sm font-bold tabular-nums whitespace-nowrap shrink-0 ${
                   metrics.projectedBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
                 }`}>
                   {formatCurrency(metrics.projectedBalance)}
@@ -546,6 +575,9 @@ export const DashboardView = () => {
                 </button>
               </div>
             </section>
+
+            {/* 1b. Resumen Diario IA (Galaxy AI / One UI 9.5) */}
+            <DailyAIBriefing onOpenChat={openAIChat} />
 
             {/* 2. Dinero en Transito y Apartados */}
             {showReceivables && (
@@ -1033,12 +1065,68 @@ export const DashboardView = () => {
                 <ul className="space-y-2.5">
                   {roiData.map(inv => (
                     <li key={inv.id} className="rounded-2xl bg-[#EEF2F6]/70 dark:bg-[#1F1F23] p-3.5">
-                      <div className="flex justify-between items-center gap-2 mb-2">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">{inv.description || 'Capital base'}</span>
-                        <span className="text-xs font-bold text-[#1A73E8] dark:text-[#60A5FA] tabular-nums">{inv.percentage}%</span>
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {inv.description || 'Capital base'}
+                          </span>
+                          {(inv.isCapitalRecovered || inv.hasAiAutoAssigned) && (
+                            <div className="flex flex-wrap items-center gap-1 mt-1">
+                              {inv.isCapitalRecovered && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
+                                  Capital recuperado
+                                </span>
+                              )}
+                              {inv.hasAiAutoAssigned && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#60A5FA] inline-flex items-center gap-0.5">
+                                  <Sparkles size={9} />
+                                  IA: Auto-asignado
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <span className={`text-xs font-bold tabular-nums mr-1.5 ${
+                            inv.isCapitalRecovered ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#1A73E8] dark:text-[#60A5FA]'
+                          }`}>
+                            {inv.percentage}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEditingInvestment(inv)}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-[#1A73E8] hover:bg-white dark:hover:bg-[#141416] active:scale-90 transition"
+                            title="Editar inversión"
+                            aria-label="Editar inversión"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCompleteInvestment(inv)}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/12 active:scale-90 transition"
+                            title="Completar manualmente"
+                            aria-label="Completar manualmente"
+                          >
+                            <CheckCircle2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteInvestment(inv)}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 active:scale-90 transition"
+                            title="Eliminar inversión"
+                            aria-label="Eliminar inversión"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                       <div className="w-full bg-slate-200/80 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-                        <div className="h-full rounded-full bg-[#1A73E8]" style={{ width: `${Math.min(parseInt(inv.percentage), 100)}%` }} />
+                        <div
+                          className={`h-full rounded-full ${inv.isCapitalRecovered ? 'bg-emerald-500' : 'bg-[#1A73E8]'}`}
+                          style={{ width: `${Math.min(inv.percentageNum, 100)}%` }}
+                        />
                       </div>
                       <div className="mt-2 flex justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400 tabular-nums">
                         <span>Inv. <b className="text-slate-800 dark:text-zinc-200">{formatCurrency(inv.amount)}</b></span>
@@ -1135,6 +1223,13 @@ export const DashboardView = () => {
       separado={selectedEditingSeparado}
       isOpen={Boolean(selectedEditingSeparado)}
       onClose={() => setSelectedEditingSeparado(null)}
+    />
+
+    {/* Editar inversión */}
+    <EditInvestmentModal
+      investment={selectedEditingInvestment}
+      isOpen={Boolean(selectedEditingInvestment)}
+      onClose={() => setSelectedEditingInvestment(null)}
     />
     </>
   );
