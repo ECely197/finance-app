@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from './lib/firebase';
 import { getProfiles } from './lib/firestore';
 import { useAppStore } from './store/useAppStore';
 import { resolveUserRoleInfo, ensureOwnerBusinessDoc } from './services/businessService';
@@ -117,6 +118,21 @@ function App() {
       setUser(currentUser);
       if (currentUser) {
         try {
+          // Garantizar documento raíz en users/{uid} (evita documentos fantasma en Firestore)
+          await setDoc(
+            doc(db, 'users', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              email: currentUser.email ? currentUser.email.toLowerCase() : '',
+              displayName: currentUser.displayName || '',
+              photoURL: currentUser.photoURL || '',
+              lastLogin: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch((errSync) => {
+            console.warn('[Auth] No se pudo sincronizar perfil raíz en users/{uid}:', errSync);
+          });
+
           const roleInfo = await resolveUserRoleInfo(
             currentUser.uid,
             currentUser.email,
