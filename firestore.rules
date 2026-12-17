@@ -128,5 +128,13 @@ service cloud.firestore {
         allow delete: if isOwner(businessId);
       }
     }
+
+    // ---------------------------------------------------------
+    // 3. Pre-asignación de Vendedores por Correo (desde Super Admin)
+    // ---------------------------------------------------------
+    match /sellerAssignments/{emailId} {
+      allow read: if isSignedIn() && request.auth.token.email != null;
+      allow write: if false;
+    }
   }
 }

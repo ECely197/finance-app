@@ -18,12 +18,14 @@ interface AppState {
   ownerUid: string | null;
   userDisplayName: string;
   sellerActive: boolean;
+  telegramChatId: string | number | null;
   setRoleContext: (ctx: {
     userRole: UserRole;
     businessId: string | null;
     ownerUid: string | null;
     userDisplayName: string;
     sellerActive?: boolean;
+    telegramChatId?: string | number | null;
   }) => void;
   profiles: Profile[];
   setProfiles: (profiles: Profile[]) => void;
@@ -81,8 +83,9 @@ export const useAppStore = create<AppState>((set) => ({
   ownerUid: null,
   userDisplayName: '',
   sellerActive: true,
-  setRoleContext: ({ userRole, businessId, ownerUid, userDisplayName, sellerActive = true }) =>
-    set({ userRole, businessId, ownerUid, userDisplayName, sellerActive }),
+  telegramChatId: null,
+  setRoleContext: ({ userRole, businessId, ownerUid, userDisplayName, sellerActive = true, telegramChatId = null }) =>
+    set({ userRole, businessId, ownerUid, userDisplayName, sellerActive, telegramChatId }),
   profiles: [],
   setProfiles: (profiles) => set({ profiles }),
   currentProfile: null,

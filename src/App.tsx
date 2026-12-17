@@ -33,14 +33,14 @@ const AnimatedRoutes = () => {
     );
   }
 
-  // Bloqueo de vendedor desactivado por el dueño
-  if (user && userRole === 'seller' && !sellerActive) {
+  // Bloqueo de acceso si el usuario (dueño o vendedor) fue pausado desde Super Admin (active === false)
+  if (user && !sellerActive) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-black p-4">
         <div className="app-card max-w-sm w-full p-6 text-center space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Acceso desactivado</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Acceso pausado</h2>
           <p className="text-sm text-slate-500 dark:text-zinc-400">
-            El dueño del negocio desactivó temporalmente tu acceso de vendedor.
+            Acceso pausado. Contacta al administrador.
           </p>
           <button
             type="button"
@@ -129,6 +129,7 @@ function App() {
             ownerUid: roleInfo.ownerUid,
             userDisplayName: roleInfo.name,
             sellerActive: roleInfo.active,
+            telegramChatId: roleInfo.telegramChatId ?? null,
           });
 
           const targetUid = roleInfo.ownerUid || currentUser.uid;
@@ -161,6 +162,7 @@ function App() {
           ownerUid: null,
           userDisplayName: '',
           sellerActive: true,
+          telegramChatId: null,
         });
       }
       setIsLoading(false);

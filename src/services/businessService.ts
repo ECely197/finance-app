@@ -3,12 +3,14 @@ import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth'
 import {
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   addDoc,
   collection,
   query,
   where,
+  limit,
   onSnapshot,
   deleteField,
 } from 'firebase/firestore';
@@ -57,34 +59,135 @@ export interface UserRoleInfo {
   profileId?: string;
   name: string;
   active: boolean;
+  telegramChatId?: string | number | null;
+}
+
+async function resolveOwnerUidFromBusiness(businessId: string, fallbackOwnerUid?: string): Promise<string> {
+  if (fallbackOwnerUid) return fallbackOwnerUid;
+  if (!businessId) return '';
+  try {
+    const bizSnap = await getDoc(doc(db, 'businesses', businessId));
+    if (bizSnap.exists()) {
+      const bizData = bizSnap.data() as any;
+      if (bizData?.ownerUid) return String(bizData.ownerUid);
+    }
+  } catch (_) {}
+  return businessId;
 }
 
 /**
- * Lee users/{uid} para determinar si el usuario autenticado es 'owner' o 'seller'.
- * Los usuarios existentes sin documento se tratan como 'owner' automáticamente.
+ * Lee users/{uid} (y sellerAssignments/{email} si fue pre-asignado desde Super Admin)
+ * para determinar si el usuario autenticado es 'owner' o 'seller', su businessId, active y telegramChatId.
  */
 export async function resolveUserRoleInfo(uid: string, fallbackEmail?: string | null, fallbackName?: string | null): Promise<UserRoleInfo> {
+  const cleanEmail = (fallbackEmail || '').trim().toLowerCase();
+
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     if (snap.exists()) {
       const data = snap.data() as any;
       if (data.role === 'seller') {
+        const bId = String(data.businessId || data.ownerUid || '');
+        const resolvedOwnerUid = await resolveOwnerUidFromBusiness(bId, data.ownerUid ? String(data.ownerUid) : '');
         return {
           role: 'seller',
-          businessId: String(data.businessId || data.ownerUid || ''),
-          ownerUid: String(data.ownerUid || data.businessId || ''),
+          businessId: bId,
+          ownerUid: resolvedOwnerUid,
           profileId: data.profileId ? String(data.profileId) : undefined,
-          name: data.name || fallbackName || fallbackEmail || 'Vendedor',
+          name: data.name || fallbackName || cleanEmail || 'Vendedor',
           active: data.active !== false,
+          telegramChatId: data.telegramChatId ?? null,
         };
       }
-      return {
-        role: 'owner',
-        businessId: String(data.businessId || uid),
-        ownerUid: uid,
-        name: data.name || fallbackName || fallbackEmail || 'Dueño',
-        active: true,
-      };
+      if (data.role === 'owner') {
+        return {
+          role: 'owner',
+          businessId: String(data.businessId || uid),
+          ownerUid: String(data.ownerUid || uid),
+          name: data.name || fallbackName || cleanEmail || 'Dueño',
+          active: data.active !== false,
+          telegramChatId: data.telegramChatId ?? null,
+        };
+      }
+    }
+
+    // Si fue pre-asignado por correo desde Super Admin (sofilu-web) antes de su primer login
+    if (cleanEmail) {
+      try {
+        const assignSnap = await getDoc(doc(db, 'sellerAssignments', cleanEmail));
+        if (assignSnap.exists()) {
+          const aData = assignSnap.data() as any;
+          const bId = String(aData.businessId || '');
+          const resolvedOwnerUid = await resolveOwnerUidFromBusiness(bId, aData.ownerUid ? String(aData.ownerUid) : '');
+          const sellerName = aData.name || fallbackName || cleanEmail.split('@')[0] || 'Vendedor';
+          const isActive = aData.active !== false;
+
+          // Vincular automáticamente el UID en users/{uid}
+          await setDoc(
+            doc(db, 'users', uid),
+            {
+              role: 'seller',
+              businessId: bId,
+              ownerUid: resolvedOwnerUid,
+              ownerEmail: aData.ownerEmail || '',
+              email: cleanEmail,
+              name: sellerName,
+              active: isActive,
+              linkedAt: new Date(),
+              updatedAt: new Date(),
+            },
+            { merge: true }
+          ).catch(() => {});
+
+          return {
+            role: 'seller',
+            businessId: bId,
+            ownerUid: resolvedOwnerUid,
+            name: sellerName,
+            active: isActive,
+            telegramChatId: aData.telegramChatId ?? null,
+          };
+        }
+      } catch (errAssign) {
+        console.warn('[AuthRole] Error consultando sellerAssignments:', errAssign);
+      }
+
+      // Respaldo: buscar si fue pre-vinculado como dueño en businesses por ownerEmail
+      try {
+        const bizQuery = await getDocs(
+          query(collection(db, 'businesses'), where('ownerEmail', '==', cleanEmail), limit(1))
+        );
+        if (!bizQuery.empty) {
+          const bizDoc = bizQuery.docs[0];
+          const bData = bizDoc.data() as any;
+          const isActive = bData.active !== false;
+          const ownerName = bData.businessName || fallbackName || cleanEmail || 'Dueño';
+
+          await setDoc(
+            doc(db, 'users', uid),
+            {
+              role: 'owner',
+              businessId: bizDoc.id,
+              ownerUid: uid,
+              email: cleanEmail,
+              name: ownerName,
+              active: isActive,
+              telegramChatId: bData.telegramChatId ?? null,
+              updatedAt: new Date(),
+            },
+            { merge: true }
+          ).catch(() => {});
+
+          return {
+            role: 'owner',
+            businessId: bizDoc.id,
+            ownerUid: uid,
+            name: ownerName,
+            active: isActive,
+            telegramChatId: bData.telegramChatId ?? null,
+          };
+        }
+      } catch (_) {}
     }
   } catch (err) {
     console.warn('[AuthRole] Error leyendo users/{uid}:', err);
@@ -94,8 +197,9 @@ export async function resolveUserRoleInfo(uid: string, fallbackEmail?: string | 
     role: 'owner',
     businessId: uid,
     ownerUid: uid,
-    name: fallbackName || fallbackEmail || 'Dueño',
+    name: fallbackName || cleanEmail || 'Dueño',
     active: true,
+    telegramChatId: null,
   };
 }
 

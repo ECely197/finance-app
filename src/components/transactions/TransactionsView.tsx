@@ -652,6 +652,11 @@ export const TransactionsView = ({ hideHeader = false }: { hideHeader?: boolean 
                               {methodLabel}
                             </span>
                           )}
+                          {tx.createdByName && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                              {tx.createdByName}
+                            </span>
+                          )}
                           {tx.grossAmount && tx.commissionAmount > 0 && (
                             <span className="tabular-nums text-[11px]">
                               Bruto {formatCurrency(tx.grossAmount)} (-{tx.commissionRate || 0}%)
