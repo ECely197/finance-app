@@ -11,6 +11,7 @@ import { AIChatSheet } from '../ai/AIChatSheet';
 import { GlobalTaskTicker } from './GlobalTaskTicker';
 import { GlobalCommandPalette } from './GlobalCommandPalette';
 import { DailyClosingModal } from '../dashboard/DailyClosingModal';
+import { QuickVisitButton } from '../visits/QuickVisitButton';
 import { auth } from '../../lib/firebase';
 import { signOut } from 'firebase/auth';
 import { useAppStore } from '../../store/useAppStore';
@@ -274,6 +275,9 @@ export const MainLayout = () => {
             />
           )}
         </AnimatePresence>
+
+        {/* Botón rápido flotante para contabilizar clientes que ingresan al local */}
+        <QuickVisitButton />
 
         {/* Single-View Bottom Sheet Modal */}
         <AnimatePresence>

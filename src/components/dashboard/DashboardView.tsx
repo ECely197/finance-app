@@ -13,6 +13,8 @@ import { MiniCalendar } from '../ui/MiniCalendar';
 import { EditApartadoModal } from '../transactions/EditApartadoModal';
 import { EditInvestmentModal } from '../investments/EditInvestmentModal';
 import { DailyAIBriefing } from '../ai/DailyAIBriefing';
+import { CustomerConversionCard } from '../visits/CustomerConversionCard';
+import { subscribeStoreVisits, type StoreVisit } from '../../services/visitService';
 import { getTodayColombia, createColombiaDateTime, getColombiaRangeBounds, formatToColombiaDate } from '../../utils/dateUtils';
 
 const COLORS = ['#2563EB', '#059669', '#F59E0B', '#EC4899', '#8B5CF6', '#DC2626', '#06B6D4'];
@@ -32,7 +34,7 @@ const RANGE_OPTIONS = [
 ];
 
 export const DashboardView = () => {
-  const { user, currentProfile, openTransactionModal, openAIChat } = useAppStore();
+  const { user, businessId, currentProfile, openTransactionModal, openAIChat } = useAppStore();
 
   const [timeRange, setTimeRange] = useState('last_7_days');
   const [customStart, setCustomStart] = useState('');
@@ -64,6 +66,24 @@ export const DashboardView = () => {
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
   const [liquidatingId, setLiquidatingId] = useState<string | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [storeVisits, setStoreVisits] = useState<StoreVisit[]>([]);
+
+  const effectiveBusinessId = businessId || user?.uid || '';
+
+  useEffect(() => {
+    if (!effectiveBusinessId || !startStr || !endStr) return;
+    return subscribeStoreVisits(effectiveBusinessId, startStr, endStr, setStoreVisits);
+  }, [effectiveBusinessId, startStr, endStr]);
+
+  const periodSalesCount = useMemo(
+    () => transactions.filter((tx) => tx.type === 'ingreso').length,
+    [transactions]
+  );
+
+  const activeRangeLabel = useMemo(
+    () => RANGE_OPTIONS.find((o) => o.value === timeRange)?.label || 'Periodo',
+    [timeRange]
+  );
 
 
   const totalTransitAmount = useMemo(() => {
@@ -501,6 +521,15 @@ export const DashboardView = () => {
         >
           {/* ───────────── COLUMNA PRINCIPAL (BENTO IZQUIERDA) ───────────── */}
           <div className="lg:col-span-7 space-y-4 min-w-0">
+
+            {/* Tráfico y Conversión de Clientes (Compran vs No compran) */}
+            <CustomerConversionCard
+              visits={storeVisits}
+              salesCount={periodSalesCount}
+              periodLabel={activeRangeLabel}
+              canDelete={true}
+              showInlineRegister={true}
+            />
 
             {/* 1. Tarjeta Wallet: Saldo Disponible + Acciones Rapidas (3 pildoras) */}
             <section className="app-card p-5" aria-labelledby="saldo-titulo">

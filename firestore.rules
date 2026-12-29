@@ -114,6 +114,17 @@ service cloud.firestore {
         allow update, delete: if isOwner(businessId);
       }
 
+      // Registro de ingreso de clientes al local (store_visits)
+      match /store_visits/{visitId} {
+        allow read: if isOwner(businessId) || isActiveSellerOf(businessId);
+        allow create: if isOwner(businessId) || (
+          isActiveSellerOf(businessId) &&
+          request.resource.data.createdByUid == request.auth.uid &&
+          request.resource.data.businessId == businessId
+        );
+        allow update, delete: if isOwner(businessId);
+      }
+
       // Transacciones bajo businesses/{businessId}/transactions (refuerzo anti-fraude)
       match /transactions/{txId} {
         allow read: if isOwner(businessId) || (

@@ -7,6 +7,8 @@ import {
   openLocalShift,
   type LocalShift,
 } from '../../services/businessService';
+import { subscribeTodayStoreVisits, type StoreVisit } from '../../services/visitService';
+import { CustomerConversionCard } from '../visits/CustomerConversionCard';
 import {
   Store,
   Plus,
@@ -42,6 +44,7 @@ export const SellerCashRegisterView = () => {
   const [openingShift, setOpeningShift] = useState(false);
   const [myTodayTxs, setMyTodayTxs] = useState<any[]>([]);
   const [loadingTxs, setLoadingTxs] = useState(true);
+  const [todayVisits, setTodayVisits] = useState<StoreVisit[]>([]);
 
   const todayColombia = getTodayColombia();
 
@@ -49,6 +52,12 @@ export const SellerCashRegisterView = () => {
   useEffect(() => {
     if (!effectiveBusinessId) return;
     return subscribeTodayShift(effectiveBusinessId, setTodayShift);
+  }, [effectiveBusinessId]);
+
+  // Escuchar visitas de clientes al local hoy
+  useEffect(() => {
+    if (!effectiveBusinessId) return;
+    return subscribeTodayStoreVisits(effectiveBusinessId, setTodayVisits);
   }, [effectiveBusinessId]);
 
   // Escuchar ÚNICAMENTE transacciones creadas por este vendedor hoy
@@ -208,7 +217,16 @@ export const SellerCashRegisterView = () => {
         </div>
       </section>
 
-      {/* 3. Lista estricta: Solo tus ventas registradas hoy (sin Editar ni Eliminar) */}
+      {/* 3. Tráfico y Conversión del día */}
+      <CustomerConversionCard
+        visits={todayVisits}
+        salesCount={myTodaySales.length}
+        periodLabel="Hoy"
+        canDelete={false}
+        showInlineRegister={true}
+      />
+
+      {/* 4. Lista estricta: Solo tus ventas registradas hoy (sin Editar ni Eliminar) */}
       <section className="app-card overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
